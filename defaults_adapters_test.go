@@ -93,3 +93,58 @@ func TestDefaultBacklogAddDoneEditRoundTrip(t *testing.T) {
 	}
 }
 
+func TestDefaultBacklogDoneEditRejectNonNumericIDs(t *testing.T) {
+	root := t.TempDir()
+	todos := filepath.Join(root, "todos.md")
+	original := "# Todos\n\n1. [ ] one\n2. [ ] two\n"
+	if err := os.WriteFile(todos, []byte(original), 0o644); err != nil {
+		t.Fatalf("write todos: %v", err)
+	}
+	injected := filepath.Join(root, "injected")
+
+	run := func(name, stdin string, args ...string) error {
+		t.Helper()
+		cmd := exec.Command(filepath.Join("defaults", "adapters", name), args...)
+		cmd.Env = append(os.Environ(), "NOODLE_TODOS_FILE="+todos)
+		cmd.Stdin = strings.NewReader(stdin)
+		return cmd.Run()
+	}
+	read := func() string {
+		t.Helper()
+		data, err := os.ReadFile(todos)
+		if err != nil {
+			t.Fatalf("read todos: %v", err)
+		}
+		return string(data)
+	}
+
+	// Slug ids from standalone orders match no todo line: silent no-op.
+	if err := run("backlog-done", "", "infra-shared-types"); err != nil {
+		t.Fatalf("backlog-done with slug id: %v", err)
+	}
+	// A newline in the id must not smuggle in a sed command.
+	if err := run("backlog-done", "", "1\nw "+injected); err != nil {
+		t.Fatalf("backlog-done with newline id: %v", err)
+	}
+	if _, err := os.Stat(injected); err == nil {
+		t.Fatalf("backlog-done wrote %s via injected sed command", injected)
+	}
+	if got := read(); got != original {
+		t.Fatalf("todos changed:\n%s", got)
+	}
+
+	if err := run("backlog-edit", `{"title":"x"}`, "1|2"); err == nil {
+		t.Fatal("backlog-edit with non-numeric id succeeded, want error")
+	}
+	if got := read(); got != original {
+		t.Fatalf("todos changed:\n%s", got)
+	}
+
+	// Replacement metacharacters in a title are taken literally.
+	if err := run("backlog-edit", `{"title":"a/b & c\d"}`, "1"); err != nil {
+		t.Fatalf("backlog-edit: %v", err)
+	}
+	if got, want := read(), "# Todos\n\n1. [ ] a/b & c\\d\n2. [ ] two\n"; got != want {
+		t.Fatalf("todos = %q, want %q", got, want)
+	}
+}
