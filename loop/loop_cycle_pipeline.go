@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/poteto/noodle/internal/dispatch"
+	"github.com/poteto/noodle/internal/mode"
 	"github.com/poteto/noodle/mise"
 )
 
@@ -205,13 +206,14 @@ func (l *Loop) emitPromotedOrders() {
 // bootstrapped or injected. Handles idle transition, empty-backlog bootstrap,
 // and mise-change injection.
 func (l *Loop) ensureScheduleIfNeeded(brief mise.Brief, orders *OrdersFile, miseChanged bool) (idle bool, err error) {
+	canSchedule := (mode.ModeGate{}).CanSchedule(l.canonical.Mode)
 	if len(l.cooks.activeCooksByOrder) == 0 && len(l.cooks.adoptedTargets) == 0 && !hasNonScheduleOrders(*orders) {
-		idle, err = l.bootstrapScheduleIfEmpty(brief, orders)
+		idle, err = l.bootstrapScheduleIfEmpty(brief, orders, canSchedule)
 		if err != nil || idle {
 			return idle, err
 		}
 	}
-	if miseChanged && !l.hasActiveScheduleCook() && !hasScheduleOrder(*orders) {
+	if canSchedule && miseChanged && !l.hasActiveScheduleCook() && !hasScheduleOrder(*orders) {
 		orders.Orders = append(orders.Orders, scheduleOrder(l.config, ""))
 		if err := l.writeOrdersState(*orders); err != nil {
 			return false, err
@@ -224,13 +226,16 @@ func (l *Loop) ensureScheduleIfNeeded(brief mise.Brief, orders *OrdersFile, mise
 // bootstrapScheduleIfEmpty handles the case where no non-schedule orders
 // exist and no cooks are active. If no schedule order exists, either
 // transitions to idle or bootstraps one.
-func (l *Loop) bootstrapScheduleIfEmpty(brief mise.Brief, orders *OrdersFile) (idle bool, err error) {
+func (l *Loop) bootstrapScheduleIfEmpty(brief mise.Brief, orders *OrdersFile, canSchedule bool) (idle bool, err error) {
 	if hasScheduleOrder(*orders) {
 		return false, nil
 	}
 	if len(brief.Backlog) == 0 || l.scheduleNothingCooldownActive() {
 		l.setState(StateIdle)
 		return true, nil
+	}
+	if !canSchedule {
+		return false, nil
 	}
 	*orders = bootstrapScheduleOrder(l.config)
 	if err := l.writeOrdersState(*orders); err != nil {

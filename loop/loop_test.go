@@ -78,6 +78,7 @@ type fakeMise struct {
 	brief    mise.Brief
 	warnings []string
 	err      error
+	changed  bool
 	results  []fakeMiseResult
 	calls    int
 }
@@ -92,7 +93,7 @@ func (f *fakeMise) Build(_ context.Context, _ mise.ActiveSummary, _ []mise.Histo
 		current := f.results[index]
 		return current.brief, current.warnings, false, current.err
 	}
-	return f.brief, f.warnings, false, f.err
+	return f.brief, f.warnings, f.changed, f.err
 }
 
 type fakeMiseResult struct {
