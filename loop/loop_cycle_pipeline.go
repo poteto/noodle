@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/poteto/noodle/internal/dispatch"
+	"github.com/poteto/noodle/internal/mode"
 	"github.com/poteto/noodle/mise"
 )
 
@@ -205,6 +206,9 @@ func (l *Loop) emitPromotedOrders() {
 // bootstrapped or injected. Handles idle transition, empty-backlog bootstrap,
 // and mise-change injection.
 func (l *Loop) ensureScheduleIfNeeded(brief mise.Brief, orders *OrdersFile, miseChanged bool) (idle bool, err error) {
+	if !(mode.ModeGate{}).CanSchedule(l.canonical.Mode) {
+		return false, nil
+	}
 	if len(l.cooks.activeCooksByOrder) == 0 && len(l.cooks.adoptedTargets) == 0 && !hasNonScheduleOrders(*orders) {
 		idle, err = l.bootstrapScheduleIfEmpty(brief, orders)
 		if err != nil || idle {

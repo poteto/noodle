@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/poteto/noodle/internal/ingest"
+	"github.com/poteto/noodle/internal/mode"
 	"github.com/poteto/noodle/internal/state"
 	"github.com/poteto/noodle/internal/stringx"
 	"github.com/poteto/noodle/monitor"
@@ -149,6 +150,9 @@ func (l *Loop) recoverAdoptedSessions(ctx context.Context) error {
 }
 
 func (l *Loop) ensureScheduleOrderPresent() error {
+	if !(mode.ModeGate{}).CanSchedule(l.canonical.Mode) {
+		return nil
+	}
 	injectedOrderID := ""
 	if err := l.mutateOrdersState(func(orders *OrdersFile) (bool, error) {
 		if hasScheduleOrder(*orders) || hasScheduleBootstrapOrder(*orders) {
