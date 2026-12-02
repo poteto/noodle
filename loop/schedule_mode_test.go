@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/poteto/noodle/internal/state"
+	"github.com/poteto/noodle/internal/statusfile"
 )
 
 func TestRunModeControlsAutomaticScheduleCreation(t *testing.T) {
@@ -52,13 +53,28 @@ func TestRunModeControlsAutomaticScheduleCreation(t *testing.T) {
 	}
 }
 
-func TestManualModeAcceptsExplicitSchedulerSteer(t *testing.T) {
+func TestManualModeReportsIdleUntilExplicitSchedulerSteer(t *testing.T) {
 	env := newIntegrationEnv(t, OrdersFile{}, func(options *integrationCfg) {
 		options.cfg.Mode = string(state.RunModeManual)
 	})
-	if err := env.loop.loadOrBootstrapCanonical(); err != nil {
+	brief := env.loop.deps.Mise.(*fakeMise)
+	brief.brief.Backlog = nil
+	brief.changed = true
+	if err := env.loop.Cycle(t.Context()); err != nil {
 		t.Fatal(err)
 	}
+	status, err := statusfile.Read(env.loop.deps.StatusFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if env.loop.state != StateIdle || status.LoopState != string(StateIdle) {
+		t.Errorf("loop state = %q, persisted status = %q, want idle", env.loop.state, status.LoopState)
+	}
+	if len(env.rt.calls) != 0 || hasScheduleOrder(env.readOrders(t)) {
+		t.Fatal("empty manual cycle created scheduler work")
+	}
+
+	brief.changed = false
 	ack := env.loop.applyControlCommand(ControlCommand{
 		Action: "steer", Target: "schedule", Prompt: "Prioritize the migration",
 	})
@@ -67,6 +83,13 @@ func TestManualModeAcceptsExplicitSchedulerSteer(t *testing.T) {
 	}
 	if err := env.loop.Cycle(t.Context()); err != nil {
 		t.Fatal(err)
+	}
+	status, err = statusfile.Read(env.loop.deps.StatusFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if env.loop.state != StateRunning || status.LoopState != string(StateRunning) {
+		t.Errorf("loop state after steer = %q, persisted status = %q, want running", env.loop.state, status.LoopState)
 	}
 	calls := env.rt.calls
 	if len(calls) != 1 || calls[0].Skill != "schedule" {
