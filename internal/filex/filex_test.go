@@ -42,3 +42,37 @@ func TestWriteFileAtomicReplacesExistingContents(t *testing.T) {
 		t.Fatalf("file contents mismatch: got %q", string(got))
 	}
 }
+
+func TestWriteFileAtomicSkipsRewriteWhenContentsUnchanged(t *testing.T) {
+	t.Parallel()
+
+	path := filepath.Join(t.TempDir(), "state.json")
+	if err := WriteFileAtomic(path, []byte("same")); err != nil {
+		t.Fatalf("first write: %v", err)
+	}
+	first, err := os.Stat(path)
+	if err != nil {
+		t.Fatalf("stat first write: %v", err)
+	}
+	if err := WriteFileAtomic(path, []byte("same")); err != nil {
+		t.Fatalf("second write: %v", err)
+	}
+	second, err := os.Stat(path)
+	if err != nil {
+		t.Fatalf("stat second write: %v", err)
+	}
+	if !os.SameFile(first, second) || !first.ModTime().Equal(second.ModTime()) {
+		t.Fatalf("identical content was rewritten")
+	}
+	if err := WriteFileAtomic(path, []byte("different")); err != nil {
+		t.Fatalf("changed write: %v", err)
+	}
+	got, err := os.ReadFile(path)
+	if err != nil || string(got) != "different" {
+		t.Fatalf("changed content not written: %q err=%v", got, err)
+	}
+	entries, err := os.ReadDir(filepath.Dir(path))
+	if err != nil || len(entries) != 1 {
+		t.Fatalf("temp files left behind: %v err=%v", entries, err)
+	}
+}

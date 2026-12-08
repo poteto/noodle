@@ -1,6 +1,7 @@
 package filex
 
 import (
+	"bytes"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -29,7 +30,12 @@ func ExpandHome(path string) string {
 }
 
 // WriteFileAtomic writes data to path via a sibling temp file and rename.
+// It is a no-op when the file already holds exactly data, so periodic
+// rewrites of unchanged state do not generate filesystem events.
 func WriteFileAtomic(path string, data []byte) error {
+	if current, err := os.ReadFile(path); err == nil && bytes.Equal(current, data) {
+		return nil
+	}
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return fmt.Errorf("create parent directory: %w", err)
