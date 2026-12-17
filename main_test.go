@@ -388,3 +388,27 @@ func assertFailureStateMessage(t *testing.T, message string) {
 		}
 	}
 }
+
+func TestPromptRepairSelectionProviders(t *testing.T) {
+	cases := []struct {
+		input    string
+		provider string
+		ok       bool
+	}{
+		{"1\n", "claude", true},
+		{"2\n", "codex", true},
+		{"3\n", "copilot", true},
+		{"copilot\n", "copilot", true},
+		{"4\n", "", false},
+		{"\n", "", false},
+	}
+	for _, tc := range cases {
+		provider, ok, err := promptRepairSelection(strings.NewReader(tc.input), io.Discard)
+		if err != nil {
+			t.Fatalf("input %q: %v", tc.input, err)
+		}
+		if provider != tc.provider || ok != tc.ok {
+			t.Fatalf("input %q: got (%q, %v), want (%q, %v)", tc.input, provider, ok, tc.provider, tc.ok)
+		}
+	}
+}

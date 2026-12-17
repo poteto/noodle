@@ -4,7 +4,7 @@ Noodle orchestrates AI coding agents using skills. You write skills, Noodle sche
 
 ## Install
 
-Give this prompt to your coding agent ([Claude Code](https://docs.anthropic.com/en/docs/claude-code), [Codex CLI](https://github.com/openai/codex), etc.):
+Give this prompt to your coding agent ([Claude Code](https://docs.anthropic.com/en/docs/claude-code), [Codex CLI](https://github.com/openai/codex), [GitHub Copilot CLI](https://github.com/github/copilot-cli), etc.):
 
 ```md
 Install Noodle and set up this project. Follow the instructions at

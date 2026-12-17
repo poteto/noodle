@@ -83,6 +83,31 @@ func TestDetectProvider(t *testing.T) {
 			expected: "claude",
 		},
 		{
+			name:     "copilot_result_with_exit_code",
+			line:     `{"type":"result","timestamp":"2026-01-01T00:00:00Z","sessionId":"s","exitCode":0,"usage":{}}`,
+			expected: "copilot",
+		},
+		{
+			name:     "claude_result_without_exit_code",
+			line:     `{"type":"result","subtype":"success","total_cost_usd":0.1}`,
+			expected: "claude",
+		},
+		{
+			name:     "copilot_namespaced_event",
+			line:     `{"type":"tool.execution_start","data":{"toolName":"bash"},"id":"1"}`,
+			expected: "copilot",
+		},
+		{
+			name:     "codex_dotted_type_stays_codex",
+			line:     `{"type":"turn.completed","usage":{}}`,
+			expected: "codex",
+		},
+		{
+			name:    "dotted_type_without_data",
+			line:    `{"type":"foo.bar"}`,
+			wantErr: true,
+		},
+		{
 			name:    "unknown_type",
 			line:    `{"type":"tool_message"}`,
 			wantErr: true,

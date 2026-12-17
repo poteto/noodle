@@ -57,6 +57,25 @@ func codexBaseArgs(req DispatchRequest) []string {
 	return args
 }
 
+// copilotBaseArgs returns the canonical GitHub Copilot CLI flags for a dispatch
+// request. The prompt is piped on stdin, which runs Copilot non-interactively.
+// Callers prepend the binary path and append site-specific extras.
+func copilotBaseArgs(req DispatchRequest) []string {
+	args := []string{
+		"--output-format", "json",
+		"--allow-all",
+		"--no-ask-user",
+		"--no-auto-update",
+	}
+	if strings.TrimSpace(req.Model) != "" {
+		args = append(args, "--model", req.Model)
+	}
+	if strings.TrimSpace(req.ReasoningLevel) != "" {
+		args = append(args, "--reasoning-effort", req.ReasoningLevel)
+	}
+	return args
+}
+
 func generateSessionID(name string) (string, error) {
 	randBytes := make([]byte, 3)
 	if _, err := rand.Read(randBytes); err != nil {
@@ -123,8 +142,10 @@ func composePrompts(provider, requestPrompt, preamble, skillSystemPrompt string)
 		systemPrompt = fullSystemPrompt
 		return systemPrompt, finalPrompt
 	}
-	// Codex loads skills natively via Skill(name) — only inline the preamble.
-	if strings.EqualFold(provider, "codex") && strings.TrimSpace(preamble) != "" {
+	// Codex and Copilot discover skills natively from repo skill directories
+	// (e.g. .agents/skills) — only inline the preamble.
+	if (strings.EqualFold(provider, "codex") || strings.EqualFold(provider, "copilot")) &&
+		strings.TrimSpace(preamble) != "" {
 		finalPrompt = requestPrompt + "\n\n---\n\n" + preamble
 	}
 	return systemPrompt, finalPrompt

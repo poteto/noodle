@@ -1,0 +1,7 @@
+{"type":"tool.execution_start","data":{"toolCallId":"c1","toolName":"bash","arguments":{"command":"bash -lc 'npm test'"}},"id":"s1","timestamp":"2026-02-22T18:20:00Z","parentId":null}
+{"type":"tool.execution_complete","data":{"toolCallId":"c1","success":true,"result":{"content":"1 failing"},"shellExecution":{"exitCode":1}},"id":"s2","timestamp":"2026-02-22T18:20:01Z","parentId":"s1"}
+{"type":"tool.execution_complete","data":{"toolCallId":"c2","success":false,"error":{"message":"Permission denied and could not request permission from user","code":"denied"}},"id":"s3","timestamp":"2026-02-22T18:20:02Z","parentId":"s2"}
+{"type":"session.compaction_complete","data":{"success":true},"id":"s4","timestamp":"2026-02-22T18:20:03Z","parentId":"s3"}
+{"type":"session.error","data":{"errorType":"rate_limit","message":"Rate limit exceeded"},"id":"s5","timestamp":"2026-02-22T18:20:04Z","parentId":"s4"}
+{"type":"abort","data":{"reason":"user initiated"},"id":"s6","timestamp":"2026-02-22T18:20:05Z","parentId":"s5"}
+{"type":"result","timestamp":"2026-02-22T18:20:06Z","sessionId":"s","exitCode":1,"usage":{"premiumRequests":1}}

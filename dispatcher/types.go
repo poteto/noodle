@@ -17,8 +17,9 @@ type ProviderConfig struct {
 
 // ProviderConfigs holds per-provider configuration.
 type ProviderConfigs struct {
-	Claude ProviderConfig
-	Codex  ProviderConfig
+	Claude  ProviderConfig
+	Codex   ProviderConfig
+	Copilot ProviderConfig
 }
 
 // DispatchRequest defines one session launch.
