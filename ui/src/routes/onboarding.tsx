@@ -96,7 +96,7 @@ const LOOP_STEPS = [
 const REQUIREMENTS = [
   "Skills — at minimum a schedule skill and an execute skill",
   "A backlog — a todos.md file with tasks for agents to pick up",
-  "At least one agent CLI — Claude Code or OpenAI Codex",
+  "At least one agent CLI — Claude Code, OpenAI Codex, or GitHub Copilot CLI",
 ];
 
 export const Route = createFileRoute("/onboarding")({

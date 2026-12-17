@@ -14,6 +14,7 @@ import (
 
 	"github.com/poteto/noodle/event"
 	"github.com/poteto/noodle/internal/shellx"
+	"github.com/poteto/noodle/internal/stringx"
 	"github.com/poteto/noodle/skill"
 )
 
@@ -220,9 +221,12 @@ func (d *SpritesDispatcher) buildSpriteCommand(
 	ctx context.Context, sprite spriteHandle, req DispatchRequest, systemPrompt string,
 ) (*sprites.Cmd, io.ReadCloser, error) {
 	var agentArgs []string
-	if strings.EqualFold(strings.TrimSpace(req.Provider), "codex") {
+	switch stringx.Normalize(req.Provider) {
+	case "codex":
 		agentArgs = buildSpriteCodexArgs(req)
-	} else {
+	case "copilot":
+		agentArgs = buildSpriteCopilotArgs(req)
+	default:
 		agentArgs = buildSpriteClaudeArgs(req, systemPrompt)
 	}
 
@@ -342,6 +346,10 @@ func uploadFileToSprite(ctx context.Context, sprite spriteHandle, localPath, rem
 
 func buildSpriteCodexArgs(req DispatchRequest) []string {
 	return append([]string{"codex"}, codexBaseArgs(req)...)
+}
+
+func buildSpriteCopilotArgs(req DispatchRequest) []string {
+	return append([]string{"copilot"}, copilotBaseArgs(req)...)
 }
 
 func buildSpriteClaudeArgs(req DispatchRequest, systemPrompt string) []string {

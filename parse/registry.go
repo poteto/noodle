@@ -42,8 +42,9 @@ var claudeLineTypes = map[string]struct{}{
 func NewRegistry() *Registry {
 	return &Registry{
 		adapters: map[string]LogAdapter{
-			"claude": ClaudeAdapter{},
-			"codex":  CodexAdapter{},
+			"claude":  ClaudeAdapter{},
+			"codex":   CodexAdapter{},
+			"copilot": CopilotAdapter{},
 		},
 	}
 }
@@ -93,11 +94,17 @@ func DetectProvider(line []byte) (string, error) {
 		return "", fmt.Errorf("provider unresolved for line type: missing type")
 	}
 
+	if lineType == "result" && isCopilotLine(line, lineType) {
+		return "copilot", nil
+	}
 	if _, ok := codexLineTypes[lineType]; ok {
 		return "codex", nil
 	}
 	if _, ok := claudeLineTypes[lineType]; ok {
 		return "claude", nil
+	}
+	if isCopilotLine(line, lineType) {
+		return "copilot", nil
 	}
 
 	// Claude transport control responses can appear with type variants across

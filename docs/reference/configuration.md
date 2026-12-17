@@ -39,7 +39,7 @@ Controls which Agent provider and model are used for skill execution.
 
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
-| `provider` | string | `"claude"` | Agent provider name (e.g. `"claude"`, `"codex"`) |
+| `provider` | string | `"claude"` | Agent provider name (`"claude"`, `"codex"`, or `"copilot"`) |
 | `model` | string | `"claude-opus-4-6"` | Model identifier passed to the provider |
 
 ```toml
@@ -110,6 +110,20 @@ args = ["--dangerously-skip-permissions", "--verbose"]
 [agents.codex]
 path = "~/.codex"
 args = ["--full-auto"]
+```
+
+#### `[agents.copilot]`
+
+| Field | Type | Default | Description |
+|-------|------|---------|-------------|
+| `path` | string | `""` | Directory containing the GitHub Copilot CLI (`copilot`) binary |
+| `args` | string[] | `[]` | Additional CLI arguments passed on every invocation |
+
+Noodle runs Copilot non-interactively with `--output-format json --allow-all --no-ask-user --no-auto-update`, piping the prompt on stdin. Copilot has no system-prompt flag, so the Noodle preamble is inlined into the prompt. Skills are not injected: Copilot discovers them from its repo skill directories (`.agents/skills`, `.github/skills`, `.claude/skills`), so keep `skills.paths` within those locations. Copilot has no turn or USD budget flags; use `--max-ai-credits` in `args` to cap spend.
+
+```toml
+[agents.copilot]
+args = ["--max-ai-credits", "20"]
 ```
 
 ---

@@ -1,0 +1,13 @@
+{"type":"session.start","data":{"sessionId":"94ec3026","version":1,"producer":"copilot-agent","copilotVersion":"1.0.125-0","selectedModel":"claude-haiku-4.5","context":{"cwd":"/tmp/cpjson"}},"id":"3b56","timestamp":"2026-02-22T18:10:00Z","parentId":null}
+{"type":"session.skills_loaded","data":{"skills":[]},"ephemeral":true,"id":"a1","timestamp":"2026-02-22T18:10:00Z","parentId":"3b56"}
+{"type":"user.message","data":{"content":"Run cat a.txt then reply DONE"},"id":"u1","timestamp":"2026-02-22T18:10:00Z","parentId":"3b56"}
+{"type":"assistant.turn_start","data":{"turnId":"0"},"id":"t0","timestamp":"2026-02-22T18:10:01Z","parentId":"u1"}
+{"type":"assistant.message","data":{"messageId":"m1","model":"claude-haiku-4.5","content":"","toolRequests":[{"toolCallId":"toolu_01","name":"bash","arguments":{"command":"cat a.txt","description":"Read contents of a.txt"},"type":"function"}],"turnId":"0"},"id":"m1e","timestamp":"2026-02-22T18:10:01Z","parentId":"t0"}
+{"type":"tool.execution_start","data":{"toolCallId":"toolu_01","toolName":"bash","arguments":{"command":"cat a.txt","description":"Read contents of a.txt"},"turnId":"0"},"id":"b4a8","timestamp":"2026-02-22T18:10:02Z","parentId":"m1e"}
+{"type":"tool.execution_complete","data":{"toolCallId":"toolu_01","success":true,"result":{"content":"hello"},"turnId":"0","shellExecution":{"exitCode":0}},"id":"f359","timestamp":"2026-02-22T18:10:03Z","parentId":"b4a8"}
+{"type":"tool.execution_start","data":{"toolCallId":"toolu_02","toolName":"view","arguments":{"path":"/tmp/cpjson/a.txt"},"turnId":"0"},"id":"b4a9","timestamp":"2026-02-22T18:10:03Z","parentId":"f359"}
+{"type":"assistant.turn_end","data":{"turnId":"0"},"id":"te0","timestamp":"2026-02-22T18:10:04Z","parentId":"f359"}
+{"type":"assistant.message_delta","data":{"messageId":"m2","deltaContent":"DONE"},"ephemeral":true,"id":"6af8","timestamp":"2026-02-22T18:10:05Z","parentId":"te0"}
+{"type":"assistant.message","data":{"messageId":"m2","model":"claude-haiku-4.5","content":"DONE","toolRequests":[],"outputTokens":5,"turnId":"1"},"id":"eced","timestamp":"2026-02-22T18:10:05Z","parentId":"te0"}
+{"type":"assistant.idle","data":{},"ephemeral":true,"id":"idle","timestamp":"2026-02-22T18:10:06Z","parentId":"eced"}
+{"type":"result","timestamp":"2026-02-22T18:10:06Z","sessionId":"94ec3026","exitCode":0,"usage":{"premiumRequests":0.33,"totalApiDurationMs":2079,"sessionDurationMs":5648,"codeChanges":{"linesAdded":0,"linesRemoved":0,"filesModified":[]}}}

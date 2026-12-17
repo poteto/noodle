@@ -235,8 +235,9 @@ func promptRepairSelection(input io.Reader, w io.Writer) (string, bool, error) {
 		fmt.Fprintln(w, "Run automatic repair now?")
 		fmt.Fprintln(w, "  1) Claude")
 		fmt.Fprintln(w, "  2) Codex")
-		fmt.Fprintln(w, "  3) Skip")
-		fmt.Fprint(w, "Select [1-3]: ")
+		fmt.Fprintln(w, "  3) Copilot")
+		fmt.Fprintln(w, "  4) Skip")
+		fmt.Fprint(w, "Select [1-4]: ")
 
 		line, err := reader.ReadString('\n')
 		if err != nil && err != io.EOF {
@@ -248,10 +249,12 @@ func promptRepairSelection(input io.Reader, w io.Writer) (string, bool, error) {
 			return "claude", true, nil
 		case "2", "codex", "x":
 			return "codex", true, nil
-		case "", "3", "skip", "s":
+		case "3", "copilot":
+			return "copilot", true, nil
+		case "", "4", "skip", "s":
 			return "", false, nil
 		default:
-			fmt.Fprintf(w, "Invalid selection %q. Please choose 1, 2, or 3.\n", choice)
+			fmt.Fprintf(w, "Invalid selection %q. Please choose 1, 2, 3, or 4.\n", choice)
 		}
 		if err == io.EOF {
 			return "", false, nil
@@ -325,6 +328,9 @@ func repairModelForProvider(provider string, loaded config.Config) string {
 	switch strings.ToLower(strings.TrimSpace(provider)) {
 	case "codex":
 		return "gpt-5.4"
+	case "copilot":
+		// Empty lets Copilot pick its configured default model.
+		return ""
 	default:
 		return "claude-opus-4-6"
 	}

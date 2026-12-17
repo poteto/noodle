@@ -198,12 +198,13 @@ func (d *ProcessDispatcher) startSessionProcess(
 
 // configureStdin sets up stdin handling for the started process. For Claude,
 // creates a controller that owns stdin for live steering and sends the prompt
-// as the first stream-json user message. For other providers (codex), writes
-// the prompt to stdin and closes it.
+// as the first stream-json user message. For other providers (codex, copilot),
+// writes the prompt to stdin and closes it.
 func (d *ProcessDispatcher) configureStdin(
 	ctx context.Context, process *ProcessHandle, provider, composedPrompt string,
 ) (*claudeController, error) {
-	if stringx.Normalize(provider) == "codex" {
+	switch stringx.Normalize(provider) {
+	case "codex", "copilot":
 		go func() {
 			_, _ = io.WriteString(process.Stdin(), composedPrompt)
 			_ = process.Stdin().Close()
@@ -235,6 +236,11 @@ func (d *ProcessDispatcher) buildCmd(req DispatchRequest, systemPrompt string) (
 		args = append(args, extraArgs...)
 		return exec.Command(binary, args...), nil
 
+	case "copilot":
+		args := copilotBaseArgs(req)
+		args = append(args, extraArgs...)
+		return exec.Command(binary, args...), nil
+
 	default: // claude
 		args := claudeBaseArgs(req, systemPrompt)
 		// Replace -p (pipe mode) with --input-format stream-json for
@@ -259,30 +265,30 @@ func (d *ProcessDispatcher) buildCustomRuntimeCmd(req DispatchRequest, runtimeCm
 }
 
 func (d *ProcessDispatcher) resolveAgentBinary(provider string) string {
+	var name, dir string
 	switch stringx.Normalize(provider) {
 	case "codex":
-		if path := strings.TrimSpace(d.providerConfigs.Codex.Path); path != "" {
-			candidate := filepath.Join(filex.ExpandHome(path), "codex")
-			if _, err := os.Stat(candidate); err == nil {
-				return candidate
-			}
-		}
-		return "codex"
+		name, dir = "codex", d.providerConfigs.Codex.Path
+	case "copilot":
+		name, dir = "copilot", d.providerConfigs.Copilot.Path
 	default:
-		if path := strings.TrimSpace(d.providerConfigs.Claude.Path); path != "" {
-			candidate := filepath.Join(filex.ExpandHome(path), "claude")
-			if _, err := os.Stat(candidate); err == nil {
-				return candidate
-			}
-		}
-		return "claude"
+		name, dir = "claude", d.providerConfigs.Claude.Path
 	}
+	if dir = strings.TrimSpace(dir); dir != "" {
+		candidate := filepath.Join(filex.ExpandHome(dir), name)
+		if _, err := os.Stat(candidate); err == nil {
+			return candidate
+		}
+	}
+	return name
 }
 
 func (d *ProcessDispatcher) resolveExtraArgs(provider string) []string {
 	switch stringx.Normalize(provider) {
 	case "codex":
 		return d.providerConfigs.Codex.Args
+	case "copilot":
+		return d.providerConfigs.Copilot.Args
 	default:
 		return d.providerConfigs.Claude.Args
 	}

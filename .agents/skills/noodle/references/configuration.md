@@ -25,7 +25,7 @@ mode = "supervised"
 
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
-| `provider` | string | `"claude"` | Agent provider (`"claude"`, `"codex"`) |
+| `provider` | string | `"claude"` | Agent provider (`"claude"`, `"codex"`, `"copilot"`) |
 | `model` | string | `"claude-opus-4-6"` | Model identifier |
 
 ## `[skills]`
@@ -53,6 +53,13 @@ mode = "supervised"
 |-------|------|---------|-------------|
 | `path` | string | `""` | Path to Codex CLI binary |
 | `args` | string[] | `[]` | Extra CLI arguments for every invocation |
+
+## `[agents.copilot]`
+
+| Field | Type | Default | Description |
+|-------|------|---------|-------------|
+| `path` | string | `""` | Directory containing the GitHub Copilot CLI binary |
+| `args` | string[] | `[]` | Extra CLI arguments for every invocation (e.g. `["--max-ai-credits", "20"]`) |
 
 ## `[runtime]`
 

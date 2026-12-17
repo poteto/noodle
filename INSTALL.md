@@ -57,7 +57,7 @@ Write them to the same paths under the project root (`.agents/skills/noodle/...`
 
 **Skip if:** `.noodle.toml` exists at the project root.
 
-Ask the user which provider they use: **Claude** or **Codex**. Then generate `.noodle.toml`:
+Ask the user which provider they use: **Claude**, **Codex**, or **Copilot**. Then generate `.noodle.toml`:
 
 For **Claude**:
 ```toml
@@ -84,6 +84,23 @@ mode = "supervised"
 [routing.defaults]
 provider = "codex"
 model = "gpt-5.4"
+
+[skills]
+paths = [".agents/skills"]
+
+[adapters.backlog.scripts]
+sync = "adapters/backlog-sync"
+add = "adapters/backlog-add"
+done = "adapters/backlog-done"
+edit = "adapters/backlog-edit"
+```
+
+For **Copilot** (GitHub Copilot CLI; omit `model` to use Copilot's default):
+```toml
+mode = "supervised"
+
+[routing.defaults]
+provider = "copilot"
 
 [skills]
 paths = [".agents/skills"]
@@ -123,7 +140,7 @@ Grep `.gitignore` for `.noodle/`. If absent (or `.gitignore` doesn't exist), app
 
 **Skip if:** `.agents/skills/schedule/SKILL.md` AND `.agents/skills/execute/SKILL.md` both exist.
 
-Start by understanding how your human works. Read the conversation history in `~/.claude/` and `~/.codex/` for this project. Look at what commands they run, how they test, how they review code, what they ask agents to do repeatedly. This is the ground truth for what the skills should encode. Existing code, CI config, and test commands fill in the rest.
+Start by understanding how your human works. Read the conversation history in `~/.claude/`, `~/.codex/`, and `~/.copilot/session-state/` for this project. Look at what commands they run, how they test, how they review code, what they ask agents to do repeatedly. This is the ground truth for what the skills should encode. Existing code, CI config, and test commands fill in the rest.
 
 Then browse `https://github.com/poteto/noodle/tree/main/.agents/skills/` for patterns. Use Noodle's own schedule and execute skills as starting points, but adapt them to this project. Don't copy. The noodle skill's reference docs (from step 2) cover the orders schema and CLI details.
 

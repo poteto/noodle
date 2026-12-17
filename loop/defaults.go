@@ -43,6 +43,10 @@ func defaultDependencies(projectDir, runtimeDir, noodleBin string, cfg config.Co
 				Path: cfg.Agents.Codex.Path,
 				Args: cfg.Agents.Codex.Args,
 			},
+			Copilot: dispatcher.ProviderConfig{
+				Path: cfg.Agents.Copilot.Path,
+				Args: cfg.Agents.Copilot.Args,
+			},
 		},
 	})
 	runtimes := map[string]loopruntime.Runtime{
