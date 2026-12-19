@@ -11,8 +11,10 @@ description: >-
 ## Profiles
 
 - **(no profile)** — read-only analysis (no compilation, no tests)
-- **`--profile edit`** — local edits, build, or test (`workspace-write`, full-auto)
-- **`--profile full`** — network or broad filesystem access (`danger-full-access`, full-auto)
+- **`--profile edit`** — local edits, build, or test (`workspace-write`)
+- **`--profile full`** — network or broad filesystem access (`danger-full-access`)
+
+Approvals: `.codex/config.toml` sets `approval_policy = "on-request"`, and `codex exec` cannot answer prompts, so it rejects approval requests immediately. Every command below passes `-a never` before `exec` to keep runs non-interactive. Project config also applies only to trusted projects; untrusted ones fall back to user defaults.
 
 Use `--profile edit` whenever the task involves `go test`, `go build`, or any command that writes build artifacts. The default read-only sandbox blocks all writes including compiler temp dirs.
 
@@ -44,11 +46,11 @@ Project defaults in `.codex/config.toml`. Always include `--skip-git-repo-check`
 
 | Use case | Command |
 | --- | --- |
-| Read-only analysis | `codex exec --skip-git-repo-check -o "$CODEX_OUT" "prompt" 2>/dev/null` |
+| Read-only analysis | `codex -a never exec --skip-git-repo-check -o "$CODEX_OUT" "prompt" 2>/dev/null` |
 | Speed-first interactive loop (Spark) | add `--model gpt-5.3-codex-spark` |
 | Apply local edits | add `--profile edit` |
 | Network / broad access | add `--profile full` |
-| Resume session | `echo "prompt" \| codex exec --skip-git-repo-check -o "$CODEX_OUT" resume --last 2>/dev/null` |
+| Resume session | `echo "prompt" \| codex -a never exec --skip-git-repo-check -o "$CODEX_OUT" resume --last 2>/dev/null` |
 
 Create a temp file for output before running: `CODEX_OUT=$(mktemp /tmp/codex-out.XXXXXX)`. Read the result from `$CODEX_OUT` after completion.
 
@@ -56,7 +58,7 @@ Run with Bash `run_in_background: true`. Monitor via `TaskOutput` with `block: t
 
 ## Resuming
 
-Don't pass model/effort/sandbox flags when resuming — original session settings carry over. `-o` is safe to include.
+Don't pass model/effort/sandbox flags when resuming — original session settings carry over. `-o` and `-a never` are safe to include.
 
 ## Conventions
 

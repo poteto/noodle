@@ -2,6 +2,8 @@
 
 Open-source AI coding framework. Skills as the only extension point, LLM-powered scheduling, kitchen brigade model. Built with Go.
 
+**Non-Omarchy project.** Noodle is not an Omarchy project. Agents must not use `omarchy-*` skills here.
+
 ## Brain
 
 The `brain/` directory is an Obsidian vault — persistent memory across sessions.

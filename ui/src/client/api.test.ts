@@ -1,3 +1,5 @@
+/// <reference types="vite/client" />
+import ts from "typescript";
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import {
   fetchSnapshot,
@@ -61,6 +63,62 @@ describe("fetchSessionEvents", () => {
     expect(mockFetch).toHaveBeenCalledWith("/api/sessions/sess%2F1/events?after=evt-2", {
       signal: undefined,
     });
+  });
+
+  it("keeps path traversal in the session id inside the session segment", async () => {
+    mockFetch.mockResolvedValue(jsonResponse([]));
+    await fetchSessionEvents("../config");
+    expect(mockFetch).toHaveBeenCalledWith("/api/sessions/..%2Fconfig/events", {
+      signal: undefined,
+    });
+  });
+});
+
+// Static guard for the SSRF rule: every fetch() in api.ts must start from a
+// literal same-origin path, never from a variable that could hold any URL.
+describe("api.ts fetch call sites", () => {
+  function isSameOriginPathArgument(node: ts.Expression | undefined): boolean {
+    if (!node) {
+      return false;
+    }
+    let head: string | undefined;
+    if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
+      head = node.text;
+    } else if (ts.isTemplateExpression(node)) {
+      head = node.head.text;
+    }
+    return head !== undefined && head.startsWith("/") && !head.startsWith("//");
+  }
+
+  it("passes only literal same-origin paths to fetch()", () => {
+    const apiSources = import.meta.glob("./api.ts", {
+      query: "?raw",
+      import: "default",
+      eager: true,
+    });
+    const apiSource = apiSources["./api.ts"] as string;
+    const file = ts.createSourceFile("api.ts", apiSource, ts.ScriptTarget.ES2022, true);
+    const offenders: string[] = [];
+    let fetchCalls = 0;
+
+    const visit = (node: ts.Node): void => {
+      if (
+        ts.isCallExpression(node) &&
+        ts.isIdentifier(node.expression) &&
+        node.expression.text === "fetch"
+      ) {
+        fetchCalls += 1;
+        if (!isSameOriginPathArgument(node.arguments[0])) {
+          const line = file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1;
+          offenders.push(`api.ts:${line}`);
+        }
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(file);
+
+    expect(fetchCalls).toBeGreaterThan(0);
+    expect(offenders).toEqual([]);
   });
 });
 
