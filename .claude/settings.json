@@ -1,42 +1,13 @@
 {
-  "hooks": {
-    "PreToolUse": [
-      {
-        "matcher": "Bash",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "$CLAUDE_PROJECT_DIR/bin/noodle worktree hook"
-          },
-          {
-            "type": "command",
-            "command": "$CLAUDE_PROJECT_DIR/.agents/hooks/block-sleep.sh"
-          }
-        ]
-      }
-    ],
-    "SessionStart": [
-      {
-        "matcher": "startup|resume",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "$CLAUDE_PROJECT_DIR/.claude/hooks/inject-brain.sh"
-          }
-        ]
-      }
-    ],
-    "PostToolUse": [
-      {
-        "matcher": "brain/",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "$CLAUDE_PROJECT_DIR/.claude/hooks/auto-index-brain.sh"
-          }
-        ]
-      }
-    ],
-    "Stop": []
+  "permissions": {
+    "deny": [
+      "Skill(omarchy)",
+      "Skill(omarchy-contribute)",
+      "Skill(omarchy-diagnose-crash)",
+      "Skill(omarchy-make-app)",
+      "Skill(omarchy-make-game)",
+      "Skill(omarchy-make-plugin)",
+      "Skill(omarchy-make-theme)"
+    ]
   }
 }

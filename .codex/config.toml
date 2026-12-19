@@ -4,9 +4,11 @@
 model = "gpt-5.4"
 model_reasoning_effort = "high"
 
-# Fully autonomous — no approval prompts
+# Read-only sandbox; commands that need approval ask the user. Unattended
+# `codex exec` runs pass `-a never` on the command line (see
+# .agents/skills/codex/SKILL.md), so this file never auto-approves commands.
 sandbox_mode = "read-only"
-approval_policy = "never"
+approval_policy = "on-request"
 
 # Read CLAUDE.md when AGENTS.md is absent (shared instructions with Claude Code)
 project_doc_fallback_filenames = ["CLAUDE.md"]

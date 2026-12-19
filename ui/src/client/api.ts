@@ -59,8 +59,12 @@ export async function fetchSessionEvents(
     params.set("after", after);
   }
   const qs = params.toString();
-  const url = `/api/sessions/${encodeURIComponent(sessionId)}/events${qs ? `?${qs}` : ""}`;
-  const res = await fetch(url, { signal });
+  // Literal same-origin path at the call site; the session id stays encoded
+  // inside its path segment and the query string is the only other input.
+  const res = await fetch(
+    `/api/sessions/${encodeURIComponent(sessionId)}/events${qs ? `?${qs}` : ""}`,
+    { signal },
+  );
   if (!res.ok) {
     const body = await res.text().catch(() => "");
     throw new Error(`fetchSessionEvents: ${res.status}${body ? ` — ${body.trim()}` : ""}`);
