@@ -1,5 +1,11 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { fetchSnapshot, fetchConfig, fetchReviewDiff, sendControl } from "./api";
+import {
+  fetchSnapshot,
+  fetchConfig,
+  fetchReviewDiff,
+  fetchSessionEvents,
+  sendControl,
+} from "./api";
 
 const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
@@ -45,6 +51,16 @@ describe("fetchConfig", () => {
   it("throws on non-OK response", async () => {
     mockFetch.mockResolvedValue(jsonResponse({}, 403));
     await expect(fetchConfig()).rejects.toThrow("fetchConfig: 403");
+  });
+});
+
+describe("fetchSessionEvents", () => {
+  it("fetches same-origin session events and encodes the session id", async () => {
+    mockFetch.mockResolvedValue(jsonResponse([]));
+    await fetchSessionEvents("sess/1", "evt-2");
+    expect(mockFetch).toHaveBeenCalledWith("/api/sessions/sess%2F1/events?after=evt-2", {
+      signal: undefined,
+    });
   });
 });
 

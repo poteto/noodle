@@ -26,9 +26,10 @@
  * Changes from upstream:
  * - Skip external links (http/https) in sidebar when collecting pages
  * - Use loadSystemFonts: true (no bundled 16MB font file)
+ * - Resolve OG images from local/data URLs only; block remote fetch (SSRF)
  */
 
-import { resolve, dirname, relative, join, sep, basename } from "node:path";
+import { resolve, dirname, relative, join, sep, basename, isAbsolute } from "node:path";
 import { sep as posixSep } from "node:path/posix";
 import fs from "fs-extra";
 import GrayMatter from "gray-matter";
@@ -297,6 +298,49 @@ async function renderSVG(
   }
 }
 
+const allowedImageRoots = [];
+
+function isPathInsideRoot(root, candidate) {
+  const rel = relative(root, candidate);
+  return rel === "" || (!rel.startsWith(`..${sep}`) && rel !== ".." && !isAbsolute(rel));
+}
+
+function decodeDataImageUrl(url) {
+  const comma = url.indexOf(",");
+  if (comma < 0) {
+    throw new Error("og-image blocked malformed data URL");
+  }
+  const meta = url.slice("data:".length, comma);
+  if (!/^image\/(png|jpeg|jpg|gif|webp|svg\+xml)(;|$)/i.test(meta)) {
+    throw new Error("og-image blocked non-image data URL");
+  }
+  const payload = url.slice(comma + 1);
+  if (/;base64/i.test(meta)) {
+    return Buffer.from(payload, "base64");
+  }
+  return Buffer.from(decodeURIComponent(payload));
+}
+
+async function readFileInsideAllowedRoots(filePath) {
+  const resolved = resolve(filePath);
+  for (const root of allowedImageRoots) {
+    if (!isPathInsideRoot(root, resolved)) continue;
+    if (await fs.pathExists(resolved)) {
+      return readFile(resolved);
+    }
+  }
+  throw new Error(`og-image blocked image path outside allowed roots: ${filePath}`);
+}
+
+export function setAllowedImageRoots(roots) {
+  allowedImageRoots.length = 0;
+  for (const root of roots) {
+    if (typeof root === "string" && root.length > 0) {
+      allowedImageRoots.push(resolve(root));
+    }
+  }
+}
+
 function resolveImageUrlWithCache(url, imageUrlResolver) {
   if (imageBuffers.has(url)) return imageBuffers.get(url);
   const result = resolveImageUrl(url, imageUrlResolver);
@@ -304,14 +348,43 @@ function resolveImageUrlWithCache(url, imageUrlResolver) {
   return result;
 }
 
-async function resolveImageUrl(url, imageUrlResolver) {
+export async function resolveImageUrl(url, imageUrlResolver) {
   if (imageUrlResolver != null) {
     const res2 = await imageUrlResolver(url);
     if (res2 != null) return res2;
   }
-  const res = await fetch(url);
-  const buffer = await res.arrayBuffer();
-  return Buffer.from(buffer);
+  if (typeof url !== "string" || url.length === 0) {
+    throw new Error("og-image blocked empty image URL");
+  }
+  if (url.startsWith("data:")) {
+    return decodeDataImageUrl(url);
+  }
+  let parsed;
+  try {
+    parsed = new URL(url);
+  } catch {
+    parsed = null;
+  }
+  if (parsed != null) {
+    if (parsed.protocol === "file:") {
+      return readFileInsideAllowedRoots(fileURLToPath(parsed));
+    }
+    throw new Error(`og-image blocked remote image URL: ${url}`);
+  }
+  if (url.startsWith("//")) {
+    throw new Error(`og-image blocked protocol-relative image URL: ${url}`);
+  }
+  if (isAbsolute(url)) {
+    return readFileInsideAllowedRoots(url);
+  }
+  for (const root of allowedImageRoots) {
+    const candidate = resolve(root, url);
+    if (!isPathInsideRoot(root, candidate)) continue;
+    if (await fs.pathExists(candidate)) {
+      return readFile(candidate);
+    }
+  }
+  throw new Error(`og-image image not found in allowed roots: ${url}`);
 }
 
 const okMark = green("\u2713");
@@ -649,6 +722,11 @@ export function buildEndGenerateOpenGraphImages(options) {
   });
   return async (siteConfig) => {
     await initSVGRenderer();
+    setAllowedImageRoots([
+      siteConfig.srcDir,
+      siteConfig.outDir,
+      resolve(siteConfig.srcDir, "public"),
+    ]);
     const ogImageTemplateSvgPath = await tryToLocateTemplateSVGFile(
       siteConfig,
       options.templateSvgPath

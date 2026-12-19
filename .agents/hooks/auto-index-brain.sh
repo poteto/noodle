@@ -48,13 +48,11 @@ emit_files() {
     done
 
     # Standalone sections (not in a subdirectory group)
-    for standalone in audits; do
-        files=$(echo "$disk" | grep "^${standalone}" || true)
-        [ -z "$files" ] && continue
-        header="$(echo "${standalone:0:1}" | tr '[:lower:]' '[:upper:]')${standalone:1}"
-        printf '\n## %s\n' "$header"
+    files=$(echo "$disk" | grep "^audits" || true)
+    if [ -n "$files" ]; then
+        printf '\n## Audits\n'
         echo "$files" | emit_files
-    done
+    fi
 
     # Backlog
     if echo "$disk" | grep -q "^todos$"; then

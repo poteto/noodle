@@ -41,5 +41,18 @@
     "concurrently": "^9.2.1",
     "conventional-changelog": "^7.2.0",
     "conventional-changelog-conventionalcommits": "^9.2.0"
+  },
+  "pnpm": {
+    "overrides": {
+      "nanoid": "3.3.20",
+      "picomatch@2": "2.3.2",
+      "picomatch@4": "4.0.7",
+      "postcss": "8.5.35",
+      "seroval": "1.9.4",
+      "source-map-js": "1.3.0",
+      "esbuild@0.27": "0.28.2",
+      "vite@7>esbuild": "0.28.2",
+      "vitepress>vite": "6.4.6"
+    }
   }
 }

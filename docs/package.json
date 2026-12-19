@@ -5,7 +5,8 @@
   "scripts": {
     "dev": "vitepress dev",
     "build": "vitepress build",
-    "preview": "vitepress preview"
+    "preview": "vitepress preview",
+    "test": "node --test .vitepress/plugins/og-image.test.mjs"
   },
   "devDependencies": {
     "@resvg/resvg-wasm": "^2.6.2",
