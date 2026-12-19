@@ -1,6 +1,19 @@
 {
   "permissions": {
     "deny": [
+      "Read(**/.env)",
+      "Read(**/.env.*)",
+      "Read(**/*.pem)",
+      "Read(**/*.key)",
+      "Read(**/*.p12)",
+      "Read(**/*.pfx)",
+      "Read(**/*.jks)",
+      "Read(//**/.aws/credentials)",
+      "Read(//**/.aws/config)",
+      "Read(//**/.config/gcloud/**)",
+      "Read(//**/application_default_credentials.json)",
+      "Read(//**/.azure/**)",
+      "Read(//**/.ssh/**)",
       "Skill(omarchy)",
       "Skill(omarchy *)",
       "Skill(omarchy-contribute)",

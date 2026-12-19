@@ -102,3 +102,46 @@ func TestClaudeProjectSettingsDenyOmarchySkills(t *testing.T) {
 		}
 	}
 }
+
+// claudeSecretFileDenyRules keep Claude Code from reading credential files.
+// Read(**/...) is anchored at the working directory. Read(//**/...) is anchored
+// at the filesystem root, which is the only form that reaches ~/.ssh and ~/.aws.
+var claudeSecretFileDenyRules = []string{
+	"Read(**/.env)",
+	"Read(**/.env.*)",
+	"Read(**/*.pem)",
+	"Read(**/*.key)",
+	"Read(**/*.p12)",
+	"Read(**/*.pfx)",
+	"Read(**/*.jks)",
+	"Read(//**/.aws/credentials)",
+	"Read(//**/.aws/config)",
+	"Read(//**/.config/gcloud/**)",
+	"Read(//**/application_default_credentials.json)",
+	"Read(//**/.azure/**)",
+	"Read(//**/.ssh/**)",
+}
+
+func TestClaudeProjectSettingsDenySecretFiles(t *testing.T) {
+	raw, err := os.ReadFile(".claude/settings.json")
+	if err != nil {
+		t.Fatalf("read .claude/settings.json: %v", err)
+	}
+	var settings struct {
+		Permissions struct {
+			Deny []string `json:"deny"`
+		} `json:"permissions"`
+	}
+	if err := json.Unmarshal(raw, &settings); err != nil {
+		t.Fatalf("parse .claude/settings.json: %v", err)
+	}
+	denied := make(map[string]bool, len(settings.Permissions.Deny))
+	for _, rule := range settings.Permissions.Deny {
+		denied[rule] = true
+	}
+	for _, rule := range claudeSecretFileDenyRules {
+		if !denied[rule] {
+			t.Errorf("permissions.deny is missing %q, so Claude Code can read the secret files it guards", rule)
+		}
+	}
+}

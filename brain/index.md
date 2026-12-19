@@ -28,6 +28,7 @@
 - [[codebase/backlog-sync-parse-errors-are-recoverable-warnings]]
 - [[codebase/claude-code-ndjson-protocol]]
 - [[codebase/claude-print-flag-gotchas]]
+- [[codebase/claude-secret-file-deny-rules-use-root-anchor]]
 - [[codebase/claude-skill-deny-rules-match-exact-names]]
 - [[codebase/claude-subprocess-spawn-patterns]]
 - [[codebase/codex-project-config-trust-and-exec-approvals]]
