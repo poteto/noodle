@@ -260,9 +260,10 @@ func isTimeType(t reflect.Type) bool {
 	return t.PkgPath() == "time" && t.Name() == "Time"
 }
 
+// isRawMessageType compares type identity rather than name: since Go 1.27,
+// json.RawMessage is an alias for jsontext.Value.
 func isRawMessageType(t reflect.Type) bool {
-	t = derefType(t)
-	return t.PkgPath() == "encoding/json" && t.Name() == "RawMessage"
+	return derefType(t) == reflect.TypeFor[json.RawMessage]()
 }
 
 func joinPath(parent, child string) string {
