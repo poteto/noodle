@@ -4,22 +4,46 @@ import (
 	"encoding/json"
 	"log/slog"
 	"os"
+	"os/exec"
 	"path/filepath"
+	stdruntime "runtime"
 	"testing"
 	"time"
 
 	"github.com/poteto/noodle/config"
+	"github.com/poteto/noodle/dispatcher"
 	loopruntime "github.com/poteto/noodle/runtime"
 )
+
+func startTestSessionLeader(t *testing.T) (int, time.Time) {
+	t.Helper()
+	var cmd *exec.Cmd
+	if stdruntime.GOOS == "windows" {
+		cmd = exec.Command("cmd", "/c", "ping -n 60 127.0.0.1 >nul")
+	} else {
+		cmd = exec.Command("sleep", "60")
+	}
+	h, err := dispatcher.StartProcess(cmd)
+	if err != nil {
+		t.Fatalf("StartProcess: %v", err)
+	}
+	startedAt := time.Now().UTC()
+	t.Cleanup(func() {
+		_ = h.ForceKill()
+		<-h.Done()
+	})
+	return h.PID(), startedAt
+}
 
 func TestRefreshAdoptedTargetsPrunesDeadPIDs(t *testing.T) {
 	projectDir := t.TempDir()
 	runtimeDir := filepath.Join(projectDir, ".noodle")
 
-	// Create two adopted sessions: one alive (our PID), one dead (bogus PID).
+	// Create three adopted sessions: one alive, one dead, one live PID with stale started_at.
 	aliveSessionID := "cook-alive"
 	deadSessionID := "cook-dead"
-	for _, sid := range []string{aliveSessionID, deadSessionID} {
+	staleSessionID := "cook-stale"
+	for _, sid := range []string{aliveSessionID, deadSessionID, staleSessionID} {
 		sessionDir := filepath.Join(runtimeDir, "sessions", sid)
 		if err := os.MkdirAll(sessionDir, 0o755); err != nil {
 			t.Fatalf("mkdir %s: %v", sessionDir, err)
@@ -35,9 +59,11 @@ func TestRefreshAdoptedTargetsPrunesDeadPIDs(t *testing.T) {
 		}
 	}
 
-	// Write process.json: alive session gets our PID, dead session gets bogus PID.
-	writeProcessJSON(t, filepath.Join(runtimeDir, "sessions", aliveSessionID), os.Getpid())
-	writeProcessJSON(t, filepath.Join(runtimeDir, "sessions", deadSessionID), 2147483647)
+	alivePID, aliveStartedAt := startTestSessionLeader(t)
+	reusedPID, reusedStartedAt := startTestSessionLeader(t)
+	writeProcessJSONAt(t, filepath.Join(runtimeDir, "sessions", aliveSessionID), alivePID, aliveStartedAt)
+	writeProcessJSONAt(t, filepath.Join(runtimeDir, "sessions", deadSessionID), 2147483647, time.Now().UTC())
+	writeProcessJSONAt(t, filepath.Join(runtimeDir, "sessions", staleSessionID), reusedPID, reusedStartedAt.Add(-48*time.Hour))
 
 	l := &Loop{
 		projectDir: projectDir,
@@ -53,8 +79,9 @@ func TestRefreshAdoptedTargetsPrunesDeadPIDs(t *testing.T) {
 			adoptedTargets: map[string]string{
 				"order-a": aliveSessionID,
 				"order-b": deadSessionID,
+				"order-c": staleSessionID,
 			},
-			adoptedSessions: []string{aliveSessionID, deadSessionID},
+			adoptedSessions: []string{aliveSessionID, deadSessionID, staleSessionID},
 			pendingReview:   map[string]*pendingReviewCook{},
 		},
 	}
@@ -69,6 +96,11 @@ func TestRefreshAdoptedTargetsPrunesDeadPIDs(t *testing.T) {
 	// Dead session should be pruned.
 	if _, ok := l.cooks.adoptedTargets["order-b"]; ok {
 		t.Fatal("expected dead session to be pruned from adoptedTargets")
+	}
+
+	// Reused PID with stale started_at should be pruned.
+	if _, ok := l.cooks.adoptedTargets["order-c"]; ok {
+		t.Fatal("expected reused PID session with stale started_at to be pruned from adoptedTargets")
 	}
 
 	if len(l.cooks.adoptedSessions) != 1 {
@@ -132,12 +164,12 @@ func TestRefreshAdoptedTargetsMissingProcessJSONPrunes(t *testing.T) {
 	}
 }
 
-func writeProcessJSON(t *testing.T, sessionDir string, pid int) {
+func writeProcessJSONAt(t *testing.T, sessionDir string, pid int, startedAt time.Time) {
 	t.Helper()
 	meta, _ := json.Marshal(map[string]any{
 		"pid":        pid,
 		"session_id": filepath.Base(sessionDir),
-		"started_at": time.Now().UTC().Format(time.RFC3339),
+		"started_at": startedAt.UTC().Format(time.RFC3339),
 	})
 	if err := os.WriteFile(filepath.Join(sessionDir, "process.json"), meta, 0o644); err != nil {
 		t.Fatalf("write process.json: %v", err)

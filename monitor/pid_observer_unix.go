@@ -19,16 +19,13 @@ func forceKillSessionByPID(runtimeDir, sessionID string) {
 
 func signalSessionByPID(runtimeDir, sessionID string, signal syscall.Signal) {
 	pidPath := filepath.Join(runtimeDir, "sessions", sessionID, "process.json")
-	pid, err := procx.ReadPIDFile(pidPath)
-	if err != nil || !procx.IsPIDAlive(pid) {
+	meta, err := procx.ReadProcessMeta(pidPath)
+	if err != nil || !procx.IsSessionProcessAlive(meta) {
 		return
 	}
-	// Try signaling the process group first.
-	pgid, err := syscall.Getpgid(pid)
-	if err == nil {
-		_ = syscall.Kill(-pgid, signal)
+	pgid, err := syscall.Getpgid(meta.PID)
+	if err != nil || pgid != meta.PID {
 		return
 	}
-	// Fall back to signaling just the process.
-	_ = syscall.Kill(pid, signal)
+	_ = syscall.Kill(-pgid, signal)
 }

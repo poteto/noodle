@@ -176,6 +176,7 @@ func (d *ProcessDispatcher) startSessionProcess(
 	if err != nil {
 		return nil, nil, fmt.Errorf("start process: %w", err)
 	}
+	startedAt := nowUTC()
 
 	controller, err := d.configureStdin(ctx, process, req.Provider, composedPrompt)
 	if err != nil {
@@ -185,7 +186,7 @@ func (d *ProcessDispatcher) startSessionProcess(
 
 	go drainToFile(process.Stderr(), stderrPath)
 
-	if err := WriteProcessMetadata(sessionDir, sessionID, process.PID(), nowUTC()); err != nil {
+	if err := WriteProcessMetadata(sessionDir, sessionID, process.PID(), startedAt); err != nil {
 		_ = process.ForceKill()
 		return nil, nil, fmt.Errorf("write process metadata: %w", err)
 	}
