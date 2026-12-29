@@ -322,10 +322,11 @@ func applyFixtureAdoptedTargets(t *testing.T, l *Loop, targets []loopFixtureAdop
 			t.Fatalf("write adopted session meta %s: %v", sessionDir, err)
 		}
 		// Write process.json so PID-based liveness check in refreshAdoptedTargets works.
+		pid, startedAt := startTestSessionLeader(t)
 		procMeta, _ := json.Marshal(map[string]any{
-			"pid":        os.Getpid(),
+			"pid":        pid,
 			"session_id": sessionID,
-			"started_at": time.Now().UTC().Format(time.RFC3339),
+			"started_at": startedAt.Format(time.RFC3339),
 		})
 		if err := os.WriteFile(filepath.Join(sessionDir, "process.json"), procMeta, 0o644); err != nil {
 			t.Fatalf("write adopted session process.json %s: %v", sessionDir, err)

@@ -34,25 +34,27 @@ func (o *PidObserver) Observe(sessionID string) (Observation, error) {
 	}
 
 	pidPath := filepath.Join(o.runtimeDir, "sessions", sessionID, "process.json")
-	pid, err := procx.ReadPIDFile(pidPath)
+	meta, err := procx.ReadProcessMeta(pidPath)
 	if err != nil {
 		// No process.json — can't determine liveness, leave Alive=false.
 		return obs, nil
 	}
 
-	obs.Alive = procx.IsPIDAlive(pid)
+	obs.Alive = procx.IsSessionProcessAlive(meta)
 	return obs, nil
 }
 
-// SessionPIDAlive returns true if the session's process.json PID is alive.
-// Returns false if process.json is missing or the PID is dead.
+// SessionPIDAlive returns true if the session's process.json PID is alive and
+// matches the recorded session process identity.
+// Returns false if process.json is missing, the PID is dead, or the PID belongs
+// to an unrelated reused process.
 func SessionPIDAlive(runtimeDir, sessionID string) bool {
 	pidPath := filepath.Join(runtimeDir, "sessions", sessionID, "process.json")
-	pid, err := procx.ReadPIDFile(pidPath)
+	meta, err := procx.ReadProcessMeta(pidPath)
 	if err != nil {
 		return false
 	}
-	return procx.IsPIDAlive(pid)
+	return procx.IsSessionProcessAlive(meta)
 }
 
 // TerminateSessionByPID reads the PID from a session's process.json and

@@ -38,9 +38,9 @@ func forceKillSessionByPID(runtimeDir, sessionID string) {
 
 func sessionPID(runtimeDir, sessionID string) (int, bool) {
 	pidPath := filepath.Join(runtimeDir, "sessions", sessionID, "process.json")
-	pid, err := procx.ReadPIDFile(pidPath)
-	if err != nil || !procx.IsPIDAlive(pid) {
+	meta, err := procx.ReadProcessMeta(pidPath)
+	if err != nil || !procx.IsSessionProcessAlive(meta) {
 		return 0, false
 	}
-	return pid, true
+	return meta.PID, true
 }
