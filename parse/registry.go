@@ -36,6 +36,7 @@ var claudeLineTypes = map[string]struct{}{
 	"stream_event":     {},
 	"user":             {},
 	"rate_limit_event": {},
+	"tool_progress":    {},
 	"controlresponse":  {},
 }
 

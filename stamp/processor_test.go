@@ -87,6 +87,25 @@ func TestProcessLineRateLimitEventDoesNotEmitCanonicalRoutingError(t *testing.T)
 	}
 }
 
+func TestProcessLineToolProgressDoesNotEmitCanonicalRoutingError(t *testing.T) {
+	processor := NewProcessor()
+	processor.Now = func() time.Time {
+		return time.Date(2026, 12, 30, 19, 36, 23, 0, time.UTC)
+	}
+
+	line := []byte(`{"type":"tool_progress","tool_use_id":"toolu_01-heartbeat-0","tool_name":"Bash","parent_tool_use_id":"toolu_01","elapsed_time_seconds":30,"heartbeat":true}`)
+	stamped, events, err := processor.ProcessLine(line)
+	if err != nil {
+		t.Fatalf("process line: %v", err)
+	}
+	if len(stamped) == 0 {
+		t.Fatal("expected stamped output")
+	}
+	if len(events) != 0 {
+		t.Fatalf("event count mismatch: got %d want 0", len(events))
+	}
+}
+
 func TestProcessLineControlResponseDoesNotEmitCanonicalRoutingError(t *testing.T) {
 	processor := NewProcessor()
 	processor.Now = func() time.Time {
