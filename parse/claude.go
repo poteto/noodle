@@ -147,6 +147,10 @@ func (ClaudeAdapter) Parse(line []byte) ([]CanonicalEvent, error) {
 		// Informational transport event. Route as Claude so it doesn't surface
 		// as a canonical routing error, but don't emit canonical activity.
 		return nil, nil
+	case "tool_progress":
+		// Heartbeat for a tool call that is still running. The tool_use event
+		// already shows the call, so don't emit canonical activity.
+		return nil, nil
 	case "user":
 		msg, ok := decodeClaudeMessage(payload.Message)
 		if !ok {

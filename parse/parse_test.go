@@ -68,6 +68,11 @@ func TestDetectProvider(t *testing.T) {
 			expected: "claude",
 		},
 		{
+			name:     "claude_tool_progress",
+			line:     `{"type":"tool_progress","tool_use_id":"toolu_01-heartbeat-0","tool_name":"Bash","parent_tool_use_id":"toolu_01","elapsed_time_seconds":30,"heartbeat":true}`,
+			expected: "claude",
+		},
+		{
 			name:     "claude_controlresponse",
 			line:     `{"type":"controlresponse","request_id":"req-1","allow":true}`,
 			expected: "claude",

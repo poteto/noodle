@@ -311,8 +311,14 @@ func (s *sessionBase) processStream(ctx context.Context, stdout io.Reader, inter
 	}
 	defer canonicalFile.Close()
 
+	// Every line from the agent proves that the session is alive, also a line
+	// that gives no canonical event, such as tool_progress.
+	liveness := &canonicalLineInterceptor{onLine: func([]byte) {
+		s.writeHeartbeat(nowUTC())
+	}}
+
 	processor := stamp.NewProcessor()
-	if err := processor.Process(ctx, stdout, stampedFile, io.MultiWriter(canonicalFile, interceptor)); err != nil {
+	if err := processor.Process(ctx, stdout, io.MultiWriter(stampedFile, liveness), io.MultiWriter(canonicalFile, interceptor)); err != nil {
 		if ctx.Err() == nil {
 			s.publish(SessionEvent{Type: "warning", Message: "process stream: " + err.Error(), Timestamp: nowUTC()})
 		}
