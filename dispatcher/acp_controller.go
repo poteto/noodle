@@ -39,18 +39,24 @@ type acpController struct {
 
 	writeMu sync.Mutex
 
-	mu             sync.Mutex
-	pending        map[string]chan acpCallResult
-	sessionID      string
-	ready          bool
-	pendingPrompts int
-	lastCostUSD    float64
+	mu                   sync.Mutex
+	pending              map[string]chan acpCallResult
+	sessionID            string
+	ready                bool
+	pendingPrompts       int
+	promptDone           chan struct{}
+	usageCostUSD         float64
+	usageCostReportedUSD float64
+	usageTokensIn        int
 
-	nextID    atomic.Int64
-	events    chan parse.CanonicalEvent
-	closed    chan struct{}
-	closeOnce sync.Once
-	doneOnce  sync.Once
+	nextID       atomic.Int64
+	events       chan parse.CanonicalEvent
+	closed       chan struct{}
+	closeOnce    sync.Once
+	doneOnce     sync.Once
+	promptWG     sync.WaitGroup
+	emitMu       sync.RWMutex
+	eventsClosed bool
 }
 
 type acpCallResult struct {
@@ -278,7 +284,9 @@ func acpProblem(err error, rpcErr *acpRPCError) string {
 }
 
 // SendMessage delivers a prompt to the agent session without waiting for the
-// turn to finish. While a turn is running the agent steers the current turn.
+// new turn to finish. If a turn is already outstanding, the prompt waits for
+// it to complete first (mirroring the Claude controller queueing) so agents
+// are never handed overlapping prompts.
 func (c *acpController) SendMessage(ctx context.Context, prompt string) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -288,39 +296,73 @@ func (c *acpController) SendMessage(ctx context.Context, prompt string) error {
 		return ErrNotSteerable
 	default:
 	}
-	c.mu.Lock()
-	if !c.ready {
-		c.mu.Unlock()
-		return fmt.Errorf("antigravity session not ready: acp handshake incomplete")
-	}
-	sessionID := c.sessionID
-	c.pendingPrompts++
-	c.mu.Unlock()
-
-	id := c.nextID.Add(1)
-	ch := c.registerPending(id)
-	params := acpPromptParams{
-		SessionID: sessionID,
-		Prompt:    []acpTextBlock{{Type: "text", Text: prompt}},
-	}
-	if err := c.writeJSON(acpRequest{JSONRPC: "2.0", ID: id, Method: "session/prompt", Params: params}); err != nil {
-		c.unregisterPending(id)
+	for {
 		c.mu.Lock()
-		c.pendingPrompts--
+		if !c.ready {
+			c.mu.Unlock()
+			return fmt.Errorf("antigravity session not ready: acp handshake incomplete")
+		}
+		if c.pendingPrompts > 0 {
+			done := c.promptDone
+			c.mu.Unlock()
+			select {
+			case <-done:
+				continue
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-c.closed:
+				return ErrNotSteerable
+			}
+		}
+		sessionID := c.sessionID
+		c.promptDone = make(chan struct{})
+		c.pendingPrompts++
 		c.mu.Unlock()
-		return err
+
+		id := c.nextID.Add(1)
+		ch := c.registerPending(id)
+		params := acpPromptParams{
+			SessionID: sessionID,
+			Prompt:    []acpTextBlock{{Type: "text", Text: prompt}},
+		}
+		if err := c.writeJSON(acpRequest{JSONRPC: "2.0", ID: id, Method: "session/prompt", Params: params}); err != nil {
+			c.unregisterPending(id)
+			c.promptFinished()
+			return err
+		}
+		c.promptWG.Add(1)
+		go c.awaitPrompt(ch)
+		return nil
 	}
-	go c.awaitPrompt(ch)
-	return nil
 }
 
-// Interrupt cancels the active turn via session/cancel.
+// promptFinished records one outstanding prompt completing and closes the
+// turn-done signal when the last one finishes. Reports whether the session
+// is now idle.
+func (c *acpController) promptFinished() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.pendingPrompts--
+	if c.pendingPrompts > 0 {
+		return false
+	}
+	c.pendingPrompts = 0
+	if c.promptDone != nil {
+		close(c.promptDone)
+		c.promptDone = nil
+	}
+	return true
+}
+
+// Interrupt cancels the active turn via session/cancel and waits for the
+// outstanding prompt to complete, so a replacement prompt sent immediately
+// after Interrupt returns is never issued over a still-running turn.
 func (c *acpController) Interrupt(ctx context.Context) error {
 	c.mu.Lock()
 	sessionID := c.sessionID
-	ready := c.ready
+	done := c.promptDone
 	c.mu.Unlock()
-	if !ready {
+	if done == nil {
 		return nil
 	}
 	select {
@@ -328,20 +370,33 @@ func (c *acpController) Interrupt(ctx context.Context) error {
 		return ErrNotSteerable
 	default:
 	}
-	return c.writeJSON(acpNotification{
+	if err := c.writeJSON(acpNotification{
 		JSONRPC: "2.0",
 		Method:  "session/cancel",
 		Params:  acpCancelParams{SessionID: sessionID},
-	})
+	}); err != nil {
+		return err
+	}
+	select {
+	case <-done:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-c.closed:
+		return ErrNotSteerable
+	case <-time.After(claudeInterruptTimeout):
+		return fmt.Errorf("antigravity turn not cancelled after %s", claudeInterruptTimeout)
+	}
 }
 
+// awaitPrompt runs in its own goroutine per outstanding prompt. It is
+// tracked by promptWG so readLoop shutdown can drain emitters before
+// closing the events channel.
 func (c *acpController) awaitPrompt(ch chan acpCallResult) {
+	defer c.promptWG.Done()
 	res := <-ch
 
-	c.mu.Lock()
-	c.pendingPrompts--
-	idle := c.pendingPrompts <= 0
-	c.mu.Unlock()
+	idle := c.promptFinished()
 
 	if res.rpcErr != nil {
 		c.emit(parse.EventError, fmt.Sprintf("antigravity turn failed: %s", res.rpcErr))
@@ -355,7 +410,21 @@ func (c *acpController) awaitPrompt(ch chan acpCallResult) {
 
 	switch out.StopReason {
 	case "", "end_turn":
-		c.emit(parse.EventResult, "antigravity turn completed")
+		c.mu.Lock()
+		delta := c.usageCostUSD - c.usageCostReportedUSD
+		if delta < 0 {
+			delta = 0
+		}
+		c.usageCostReportedUSD = c.usageCostUSD
+		tokens := c.usageTokensIn
+		c.usageTokensIn = 0
+		c.mu.Unlock()
+		c.emitEvent(parse.CanonicalEvent{
+			Type:     parse.EventResult,
+			Message:  "antigravity turn completed",
+			CostUSD:  delta,
+			TokensIn: tokens,
+		})
 		c.finishIfIdle(idle)
 	case "cancelled":
 		c.emit(parse.EventAction, "antigravity turn cancelled")
@@ -427,6 +496,10 @@ func (c *acpController) readLoop() {
 	defer func() {
 		c.failPending()
 		c.closeOnce.Do(func() { close(c.closed) })
+		c.promptWG.Wait()
+		c.emitMu.Lock()
+		c.eventsClosed = true
+		c.emitMu.Unlock()
 		close(c.events)
 		if c.rawLog != nil {
 			_ = c.rawLog.Close()
@@ -615,29 +688,28 @@ func (c *acpController) handleUsageUpdate(u acpSessionUpdate) {
 	if u.Used == nil && u.Cost == nil {
 		return
 	}
-	ev := parse.CanonicalEvent{Type: parse.EventAction}
+	// Accumulate here; cost and tokens are reported on the turn's result
+	// event, which is the path monitor claims and cost events persist.
+	// The action event below is live-only narrative.
+	c.mu.Lock()
 	if u.Used != nil {
-		ev.TokensIn = *u.Used
+		c.usageTokensIn = *u.Used
 	}
 	if u.Cost != nil && (u.Cost.Currency == "" || strings.EqualFold(u.Cost.Currency, "USD")) {
-		c.mu.Lock()
-		delta := u.Cost.Amount - c.lastCostUSD
-		if delta < 0 {
-			delta = 0
-		}
-		c.lastCostUSD = u.Cost.Amount
-		c.mu.Unlock()
-		ev.CostUSD = delta
+		c.usageCostUSD = u.Cost.Amount
 	}
+	c.mu.Unlock()
+
+	var message string
 	switch {
 	case u.Used != nil && u.Size != nil:
-		ev.Message = fmt.Sprintf("usage: %d/%d tokens", *u.Used, *u.Size)
+		message = fmt.Sprintf("usage: %d/%d tokens", *u.Used, *u.Size)
 	case u.Used != nil:
-		ev.Message = fmt.Sprintf("usage: %d tokens", *u.Used)
+		message = fmt.Sprintf("usage: %d tokens", *u.Used)
 	default:
-		ev.Message = "usage update"
+		message = "usage update"
 	}
-	c.emitEvent(ev)
+	c.emit(parse.EventAction, message)
 }
 
 func acpToolLabel(u acpSessionUpdate) string {
@@ -718,6 +790,11 @@ func (c *acpController) emitEvent(ev parse.CanonicalEvent) {
 	ev.Provider = "antigravity"
 	if ev.Timestamp.IsZero() {
 		ev.Timestamp = nowUTC()
+	}
+	c.emitMu.RLock()
+	defer c.emitMu.RUnlock()
+	if c.eventsClosed {
+		return
 	}
 	select {
 	case c.events <- ev:

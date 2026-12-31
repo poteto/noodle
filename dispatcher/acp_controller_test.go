@@ -238,7 +238,7 @@ func TestACPControllerHandshakePromptAndPermissions(t *testing.T) {
 		t.Fatalf("first event = %#v, want init", events)
 	}
 	var deltas strings.Builder
-	foundTool, foundUsage := false, false
+	foundTool, foundUsage, foundResultUsage := false, false, false
 	for _, ev := range events {
 		if ev.Provider != "antigravity" {
 			t.Fatalf("event provider = %q, want antigravity", ev.Provider)
@@ -250,8 +250,12 @@ func TestACPControllerHandshakePromptAndPermissions(t *testing.T) {
 			if strings.Contains(ev.Message, "edit file") {
 				foundTool = true
 			}
-			if ev.CostUSD == 0.25 && ev.TokensIn == 1234 {
+			if strings.Contains(ev.Message, "usage:") && ev.CostUSD == 0 && ev.TokensIn == 0 {
 				foundUsage = true
+			}
+		case parse.EventResult:
+			if ev.CostUSD == 0.25 && ev.TokensIn == 1234 {
+				foundResultUsage = true
 			}
 		}
 	}
@@ -262,7 +266,10 @@ func TestACPControllerHandshakePromptAndPermissions(t *testing.T) {
 		t.Fatal("tool_call action event not observed")
 	}
 	if !foundUsage {
-		t.Fatal("usage event with cost 0.25 and 1234 tokens not observed")
+		t.Fatal("live usage action event not observed")
+	}
+	if !foundResultUsage {
+		t.Fatal("result event does not carry usage cost 0.25 and 1234 tokens")
 	}
 	if events[len(events)-1].Type != parse.EventResult {
 		t.Fatalf("last event type = %q, want result", events[len(events)-1].Type)
@@ -351,9 +358,6 @@ func TestACPControllerInterruptCancelsTurn(t *testing.T) {
 	interruptErr := make(chan error, 1)
 	go func() { interruptErr <- controller.Interrupt(context.Background()) }()
 	msg = agent.read(t)
-	if err := <-interruptErr; err != nil {
-		t.Fatalf("interrupt: %v", err)
-	}
 	if msg.Method != "session/cancel" {
 		t.Fatalf("method = %q, want session/cancel", msg.Method)
 	}
@@ -368,7 +372,16 @@ func TestACPControllerInterruptCancelsTurn(t *testing.T) {
 		t.Fatalf("cancel sessionId = %q, want sess-1", cancelParams.SessionID)
 	}
 
+	select {
+	case err := <-interruptErr:
+		t.Fatalf("interrupt returned %v before the cancelled turn completed", err)
+	default:
+	}
+
 	agent.respond(t, promptID, `{"stopReason":"cancelled"}`)
+	if err := <-interruptErr; err != nil {
+		t.Fatalf("interrupt: %v", err)
+	}
 
 	events := collectACPEvents(t, controller.Events(), func(evs []parse.CanonicalEvent) bool {
 		for _, ev := range evs {
@@ -388,6 +401,58 @@ func TestACPControllerInterruptCancelsTurn(t *testing.T) {
 	case <-done:
 		t.Fatal("OnDone called after cancelled turn, want session to stay alive for steering")
 	case <-time.After(300 * time.Millisecond):
+	}
+
+	// A replacement prompt issued right after Interrupt returns must be
+	// accepted and complete the session.
+	msg = sendPromptAndReadRequest(t, controller, agent, "replacement")
+	agent.respond(t, msg.ID, `{"stopReason":"end_turn"}`)
+
+	collectACPEvents(t, controller.Events(), func(evs []parse.CanonicalEvent) bool {
+		for _, ev := range evs {
+			if ev.Type == parse.EventResult {
+				return true
+			}
+		}
+		return false
+	})
+
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("OnDone not called after replacement turn ended")
+	}
+}
+
+func TestACPControllerStreamCloseDuringPromptDoesNotPanic(t *testing.T) {
+	controller, agent, stdout := newACPTestAgent(t, acpControllerConfig{Cwd: "/worktree"})
+	defer controller.Close()
+
+	handshakeErr := make(chan error, 1)
+	go func() { handshakeErr <- controller.Handshake(context.Background()) }()
+	agent.serveHandshake(t, "sess-1")
+	if err := <-handshakeErr; err != nil {
+		t.Fatalf("handshake: %v", err)
+	}
+
+	_ = sendPromptAndReadRequest(t, controller, agent, "task")
+
+	// Agent exits mid-turn: closing the controller stdout must fail the
+	// pending prompt and close Events without panicking on send.
+	if err := stdout.Close(); err != nil {
+		t.Fatalf("close stdout: %v", err)
+	}
+
+	drained := make(chan struct{})
+	go func() {
+		for range controller.Events() {
+		}
+		close(drained)
+	}()
+	select {
+	case <-drained:
+	case <-time.After(5 * time.Second):
+		t.Fatal("events channel not closed after stream EOF")
 	}
 }
 
