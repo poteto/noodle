@@ -198,6 +198,9 @@ type Loop struct {
 	scheduleNothingUntil time.Time // cooldown: suppress schedule re-spawn until this time
 	lastPromotionError   string    // latest scheduler-output validation issue to inject into next schedule prompt
 
+	scheduleRetryAfter    time.Time // earliest retry after a run without a proposal
+	scheduleChangePending bool      // coalesce changes observed while waiting to retry
+
 	activeSummary  mise.ActiveSummary
 	recentHistory  []mise.HistoryItem
 	mergeQueue     *MergeQueue

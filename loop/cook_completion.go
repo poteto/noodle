@@ -155,11 +155,25 @@ func (l *Loop) handleCompletion(ctx context.Context, cook *cookHandle, resultSta
 
 // handleScheduleCompletion handles a successful schedule stage completion.
 func (l *Loop) handleScheduleCompletion(cook *cookHandle) error {
+	l.checkScheduleProposal()
 	l.logger.Info("schedule completed", "session", cook.session.ID())
 	_ = l.events.Emit(LoopEventScheduleCompleted, ScheduleCompletedPayload{
 		SessionID: cook.session.ID(),
 	})
 	return l.removeOrder(cook.orderID)
+}
+
+// A scheduler that exits without writing a proposal can trigger another run
+// through its own lifecycle events. Leave a written or promoted result alone.
+func (l *Loop) checkScheduleProposal() bool {
+	if l.schedulePromoted {
+		return true
+	}
+	_, err := os.Stat(l.deps.OrdersNextFile)
+	if os.IsNotExist(err) {
+		l.scheduleRetryAfter = l.deps.Now().Add(30 * time.Second)
+	}
+	return err == nil
 }
 
 // processStageMessage reads stage_message events from the session and handles
@@ -216,17 +230,10 @@ func (l *Loop) completeWithoutMerge(ctx context.Context, cook *cookHandle, msg *
 // handleStageFailure handles a cook that exited with a non-success status.
 func (l *Loop) handleStageFailure(ctx context.Context, cook *cookHandle, resultStatus StageResultStatus, status string) error {
 	// Schedule cooks may write orders-next.json before exiting non-cleanly.
-	if isScheduleStage(cook.stage) {
-		if _, statErr := os.Stat(l.deps.OrdersNextFile); statErr == nil {
-			l.logger.Info("schedule wrote orders-next before failing, treating as complete",
-				"session", cook.session.ID())
-			return l.removeOrder(cook.orderID)
-		}
-		if l.schedulePromoted {
-			l.logger.Info("schedule already promoted, removing schedule order",
-				"session", cook.session.ID())
-			return l.removeOrder(cook.orderID)
-		}
+	if isScheduleStage(cook.stage) && l.checkScheduleProposal() {
+		l.logger.Info("schedule produced a proposal before failing, treating as complete",
+			"session", cook.session.ID())
+		return l.removeOrder(cook.orderID)
 	}
 
 	// Check for stage_yield — agent declared its deliverable complete before exit.
