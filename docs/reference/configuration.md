@@ -39,7 +39,7 @@ Controls which Agent provider and model are used for skill execution.
 
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
-| `provider` | string | `"claude"` | Agent provider name (e.g. `"claude"`, `"codex"`) |
+| `provider` | string | `"claude"` | Agent provider name (e.g. `"claude"`, `"codex"`, `"antigravity"`) |
 | `model` | string | `"claude-opus-4-6"` | Model identifier passed to the provider |
 
 ```toml
@@ -110,6 +110,20 @@ args = ["--dangerously-skip-permissions", "--verbose"]
 [agents.codex]
 path = "~/.codex"
 args = ["--full-auto"]
+```
+
+#### `[agents.antigravity]`
+
+Runs Google Antigravity through its ACP server (`agy acp --process-per-session`) — the same agent backend used by the Antigravity CLI and IDE/app. Sign in once with `agy acp --login` (or set `GEMINI_API_KEY`), and set `model` to a model id offered by your Antigravity account; the thinking level maps to the stage reasoning level. Process runtime only.
+
+| Field | Type | Default | Description |
+|-------|------|---------|-------------|
+| `path` | string | `""` | Directory containing the `agy` binary |
+| `args` | string[] | `[]` | Additional CLI arguments passed on every invocation |
+
+```toml
+[agents.antigravity]
+args = ["--sandbox"]
 ```
 
 ---
@@ -220,6 +234,24 @@ paths = [".agents/skills"]
 
 [agents.claude]
 path = "~/.claude"
+
+[concurrency]
+max_concurrency = 2
+```
+
+### Local development with Antigravity (ACP)
+
+Minimal setup for a single developer using Antigravity as the Agent provider:
+
+```toml
+mode = "supervised"
+
+[routing.defaults]
+provider = "antigravity"
+model = "<model id offered by your Antigravity account>"
+
+[skills]
+paths = [".agents/skills"]
 
 [concurrency]
 max_concurrency = 2

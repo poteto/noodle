@@ -5,12 +5,12 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	sprites "github.com/superfly/sprites-go"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
-	sprites "github.com/superfly/sprites-go"
 
 	"github.com/poteto/noodle/event"
 	"github.com/poteto/noodle/internal/shellx"
@@ -78,6 +78,10 @@ func (d *SpritesDispatcher) Dispatch(ctx context.Context, req DispatchRequest) (
 		return nil, fmt.Errorf("runtime %q not supported by sprites dispatcher", reqRuntime)
 	}
 	req.Runtime = reqRuntime
+
+	if strings.EqualFold(strings.TrimSpace(req.Provider), "antigravity") {
+		return nil, fmt.Errorf("antigravity session not available on sprites runtime")
+	}
 
 	if d.runtimeDir == "" {
 		return nil, fmt.Errorf("runtime directory not set")

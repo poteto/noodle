@@ -57,6 +57,13 @@ func codexBaseArgs(req DispatchRequest) []string {
 	return args
 }
 
+// antigravityBaseArgs returns the canonical `agy` flags for an ACP dispatch.
+// Model and thinking level are not CLI flags here — they are selected over
+// ACP after session creation (session/set_model, session/set_config_option).
+func antigravityBaseArgs(req DispatchRequest) []string {
+	return []string{"acp", "--process-per-session"}
+}
+
 func generateSessionID(name string) (string, error) {
 	randBytes := make([]byte, 3)
 	if _, err := rand.Read(randBytes); err != nil {
@@ -123,10 +130,15 @@ func composePrompts(provider, requestPrompt, preamble, skillSystemPrompt string)
 		systemPrompt = fullSystemPrompt
 		return systemPrompt, finalPrompt
 	}
+	// ACP sessions have no system-prompt channel — inline preamble and skill
+	// ahead of the task prompt so the methodology reaches the agent.
+	if strings.EqualFold(provider, "antigravity") {
+		finalPrompt = stringx.JoinNonEmpty("\n\n---\n\n", fullSystemPrompt, requestPrompt)
+		return "", finalPrompt
+	}
 	// Codex loads skills natively via Skill(name) — only inline the preamble.
 	if strings.EqualFold(provider, "codex") && strings.TrimSpace(preamble) != "" {
 		finalPrompt = requestPrompt + "\n\n---\n\n" + preamble
 	}
 	return systemPrompt, finalPrompt
 }
-

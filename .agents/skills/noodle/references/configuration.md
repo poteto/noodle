@@ -25,7 +25,7 @@ mode = "supervised"
 
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
-| `provider` | string | `"claude"` | Agent provider (`"claude"`, `"codex"`) |
+| `provider` | string | `"claude"` | Agent provider (`"claude"`, `"codex"`, `"antigravity"`) |
 | `model` | string | `"claude-opus-4-6"` | Model identifier |
 
 ## `[skills]`
@@ -52,6 +52,15 @@ mode = "supervised"
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
 | `path` | string | `""` | Path to Codex CLI binary |
+| `args` | string[] | `[]` | Extra CLI arguments for every invocation |
+
+## `[agents.antigravity]`
+
+Google Antigravity via ACP (`agy acp --process-per-session`) — the agent backend behind the Antigravity CLI and IDE/app. Requires a one-time `agy acp --login` or `GEMINI_API_KEY`. Process runtime only.
+
+| Field | Type | Default | Description |
+|-------|------|---------|-------------|
+| `path` | string | `""` | Directory containing the `agy` binary |
 | `args` | string[] | `[]` | Extra CLI arguments for every invocation |
 
 ## `[runtime]`
