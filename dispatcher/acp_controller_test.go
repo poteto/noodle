@@ -238,7 +238,7 @@ func TestACPControllerHandshakePromptAndPermissions(t *testing.T) {
 		t.Fatalf("first event = %#v, want init", events)
 	}
 	var deltas strings.Builder
-	foundTool, foundUsage, foundResultUsage := false, false, false
+	foundTool, foundUsage, foundResultUsage, foundFinalText := false, false, false, false
 	for _, ev := range events {
 		if ev.Provider != "antigravity" {
 			t.Fatalf("event provider = %q, want antigravity", ev.Provider)
@@ -249,6 +249,9 @@ func TestACPControllerHandshakePromptAndPermissions(t *testing.T) {
 		case parse.EventAction:
 			if strings.Contains(ev.Message, "edit file") {
 				foundTool = true
+			}
+			if ev.Message == "Hello world" {
+				foundFinalText = true
 			}
 			if strings.Contains(ev.Message, "usage:") && ev.CostUSD == 0 && ev.TokensIn == 0 {
 				foundUsage = true
@@ -270,6 +273,9 @@ func TestACPControllerHandshakePromptAndPermissions(t *testing.T) {
 	}
 	if !foundResultUsage {
 		t.Fatal("result event does not carry usage cost 0.25 and 1234 tokens")
+	}
+	if !foundFinalText {
+		t.Fatal("completed agent response not persisted as an action event")
 	}
 	if events[len(events)-1].Type != parse.EventResult {
 		t.Fatalf("last event type = %q, want result", events[len(events)-1].Type)

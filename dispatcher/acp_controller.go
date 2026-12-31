@@ -48,6 +48,7 @@ type acpController struct {
 	usageCostUSD         float64
 	usageCostReportedUSD float64
 	usageTokensIn        int
+	turnText             strings.Builder
 
 	nextID       atomic.Int64
 	events       chan parse.CanonicalEvent
@@ -397,6 +398,7 @@ func (c *acpController) awaitPrompt(ch chan acpCallResult) {
 	res := <-ch
 
 	idle := c.promptFinished()
+	finalText := c.takeTurnText()
 
 	if res.rpcErr != nil {
 		c.emit(parse.EventError, fmt.Sprintf("antigravity turn failed: %s", res.rpcErr))
@@ -419,6 +421,11 @@ func (c *acpController) awaitPrompt(ch chan acpCallResult) {
 		tokens := c.usageTokensIn
 		c.usageTokensIn = 0
 		c.mu.Unlock()
+		if strings.TrimSpace(finalText) != "" {
+			// Persist the completed response: deltas are live-only and
+			// disappear from the feed when the session stops thinking.
+			c.emit(parse.EventAction, finalText)
+		}
 		c.emitEvent(parse.CanonicalEvent{
 			Type:     parse.EventResult,
 			Message:  "antigravity turn completed",
@@ -432,6 +439,16 @@ func (c *acpController) awaitPrompt(ch chan acpCallResult) {
 		c.emit(parse.EventError, fmt.Sprintf("antigravity turn ended with stop reason %q", out.StopReason))
 		c.finishIfIdle(idle)
 	}
+}
+
+// takeTurnText drains the accumulated agent message text for the turn that
+// just completed.
+func (c *acpController) takeTurnText() string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	text := c.turnText.String()
+	c.turnText.Reset()
+	return text
 }
 
 func (c *acpController) finishIfIdle(idle bool) {
@@ -651,7 +668,14 @@ func (c *acpController) handleSessionUpdate(params json.RawMessage) {
 	u := p.Update
 
 	switch u.SessionUpdate {
-	case "agent_message_chunk", "agent_thought_chunk":
+	case "agent_message_chunk":
+		if text := textFromACPContent(u.Content); text != "" {
+			c.mu.Lock()
+			c.turnText.WriteString(text)
+			c.mu.Unlock()
+			c.emit(parse.EventDelta, text)
+		}
+	case "agent_thought_chunk":
 		if text := textFromACPContent(u.Content); text != "" {
 			c.emit(parse.EventDelta, text)
 		}
