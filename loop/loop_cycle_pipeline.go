@@ -55,6 +55,8 @@ func (l *Loop) handlePromotionResult(result mergeResult, err error) error {
 	l.logger.Info("orders-next promoted")
 	l.schedulePromoted = true
 	l.lastPromotionError = ""
+	l.scheduleRetryAfter = time.Time{}
+	l.scheduleChangePending = false
 	if result.EmptyPromotion {
 		l.scheduleNothingUntil = l.deps.Now().Add(5 * time.Minute)
 		l.logger.Info("schedule produced no orders, entering cooldown")
@@ -211,11 +213,16 @@ func (l *Loop) ensureScheduleIfNeeded(brief mise.Brief, orders *OrdersFile, mise
 			return idle, err
 		}
 	}
-	if miseChanged && !l.hasActiveScheduleCook() && !hasScheduleOrder(*orders) {
+	if (miseChanged || l.scheduleChangePending) && !l.hasActiveScheduleCook() && !hasScheduleOrder(*orders) {
+		if l.deps.Now().Before(l.scheduleRetryAfter) {
+			l.scheduleChangePending = true
+			return false, nil
+		}
 		orders.Orders = append(orders.Orders, scheduleOrder(l.config, ""))
 		if err := l.writeOrdersState(*orders); err != nil {
 			return false, err
 		}
+		l.scheduleChangePending = false
 		l.logger.Info("mise changed, injecting schedule order")
 	}
 	return false, nil
@@ -228,7 +235,7 @@ func (l *Loop) bootstrapScheduleIfEmpty(brief mise.Brief, orders *OrdersFile) (i
 	if hasScheduleOrder(*orders) {
 		return false, nil
 	}
-	if len(brief.Backlog) == 0 || l.scheduleNothingCooldownActive() {
+	if len(brief.Backlog) == 0 || l.scheduleNothingCooldownActive() || l.deps.Now().Before(l.scheduleRetryAfter) {
 		l.setState(StateIdle)
 		return true, nil
 	}
