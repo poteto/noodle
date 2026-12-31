@@ -41,6 +41,9 @@ func (l *Loop) atMaxConcurrency() bool {
 }
 
 func (l *Loop) spawnCook(ctx context.Context, cand dispatchCandidate, order Order, opts spawnOptions) error {
+	if err := l.orderScope().check(order.ID); err != nil {
+		return err
+	}
 	if isScheduleStage(cand.Stage) {
 		return l.spawnSchedule(ctx, order, opts.attempt, opts.resume)
 	}

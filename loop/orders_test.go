@@ -33,7 +33,7 @@ func consumeOrdersNextAndPersist(t *testing.T, nextPath, ordersPath string) merg
 	if err != nil {
 		t.Fatalf("read existing orders: %v", err)
 	}
-	result, err := consumeOrdersNext(nextPath, existing)
+	result, err := consumeOrdersNext(filepath.Dir(nextPath), nextPath, existing)
 	if err != nil {
 		t.Fatalf("consumeOrdersNext: %v", err)
 	}
@@ -200,7 +200,7 @@ func TestConsumeOrdersNextMissingReturnsNoop(t *testing.T) {
 	dir := t.TempDir()
 	nextPath := filepath.Join(dir, "orders-next.json")
 
-	result, err := consumeOrdersNext(nextPath, orderx.OrdersFile{})
+	result, err := consumeOrdersNext(dir, nextPath, orderx.OrdersFile{})
 	if err != nil {
 		t.Fatalf("consumeOrdersNext: %v", err)
 	}
@@ -492,7 +492,7 @@ func TestConsumeOrdersNextInvalidNextJSON(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	result, err := consumeOrdersNext(nextPath, orderx.OrdersFile{})
+	result, err := consumeOrdersNext(dir, nextPath, orderx.OrdersFile{})
 	if err == nil {
 		t.Fatal("expected error for invalid JSON")
 	}

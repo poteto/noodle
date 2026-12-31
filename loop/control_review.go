@@ -18,6 +18,9 @@ func (l *Loop) controlMerge(orderID string) error {
 	if !ok {
 		return fmt.Errorf("no pending review for %q", orderID)
 	}
+	if err := l.orderScope().check(orderID); err != nil {
+		return err
+	}
 	if err := l.ensureCanonicalOrderFromOrders(orderID); err != nil {
 		return err
 	}
