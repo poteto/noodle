@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/poteto/noodle/internal/ingest"
+	"github.com/poteto/noodle/internal/mode"
 	"github.com/poteto/noodle/internal/state"
 	"github.com/poteto/noodle/internal/stringx"
 	"github.com/poteto/noodle/monitor"
@@ -352,7 +353,7 @@ type mergeRecoveryStage struct {
 //   - metadata missing -> fail the stage
 //   - live session adopted -> keep as "active"
 //   - branch already merged (ancestor of HEAD) -> advance to completed
-//   - branch exists but not merged -> re-enqueue MergeRequest
+//   - branch exists but not merged -> retry in auto mode, otherwise hold for review
 //   - branch gone + no live session -> fail the stage
 func (l *Loop) reconcileMergingStages() error {
 	merging, err := l.collectMergingStages()
@@ -469,25 +470,36 @@ func (l *Loop) handleAlreadyMergedStage(md mergeRecoveryStage) error {
 	return l.advanceAndPersist(context.Background(), cook)
 }
 
-// requeueStaleMerge re-enqueues a merge for a stage whose branch still exists
-// but was not merged before the crash.
+// requeueStaleMerge checks the current mode before retrying an interrupted merge.
 func (l *Loop) requeueStaleMerge(md mergeRecoveryStage) error {
-	l.logger.Info("merging stage branch exists, re-enqueueing merge",
-		"order", md.orderID, "stage", md.stage.StageIndex, "branch", md.checkBranch)
 	cook := &cookHandle{
 		cookIdentity: cookIdentity{
-				orderID:    md.orderID,
-				stageIndex: md.stage.StageIndex,
-				stage: Stage{
-					TaskKey: md.stage.TaskKey,
-					Skill:   md.stage.Skill,
-					Runtime: md.stage.Runtime,
-				},
+			orderID:    md.orderID,
+			stageIndex: md.stage.StageIndex,
+			plan:       md.order.Plan,
+			stage: Stage{
+				TaskKey:  md.stage.TaskKey,
+				Skill:    md.stage.Skill,
+				Runtime:  md.stage.Runtime,
+				Prompt:   md.stage.Prompt,
+				Provider: md.stage.Provider,
+				Model:    md.stage.Model,
+			},
 		},
 		worktreeName: md.stage.Merge.WorktreeName,
 		worktreePath: l.worktreePath(md.stage.Merge.WorktreeName),
 		session:      &adoptedSession{id: "crash-recovery", status: "completed"},
 	}
+	gate := mode.ModeGate{}
+	if !gate.CanAutoMerge(l.canonical.Mode) {
+		// Approval uses the session's sync metadata to identify remote branches.
+		if id := latestSessionID(md.stage); id != "" {
+			cook.session = &adoptedSession{id: id, status: "completed"}
+		}
+		return l.parkPendingReview(cook, gate.BlockedReason(l.canonical.Mode, mode.ActionAutoMerge))
+	}
+	l.logger.Info("merging stage branch exists, re-enqueueing merge",
+		"order", md.orderID, "stage", md.stage.StageIndex, "branch", md.checkBranch)
 	if l.mergeQueue != nil {
 		l.mergeQueue.Enqueue(MergeRequest{Cook: cook})
 		return nil

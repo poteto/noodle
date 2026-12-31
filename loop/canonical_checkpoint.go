@@ -29,10 +29,22 @@ func (l *Loop) loadOrBootstrapCanonical() error {
 	if err != nil {
 		return err
 	}
-	if loaded {
-		return nil
+	if !loaded {
+		return l.bootstrapCanonicalFromLegacy()
 	}
-	return l.bootstrapCanonicalFromLegacy()
+
+	// A restart can tighten permissions, but must not undo a mode restriction
+	// the operator applied before the last checkpoint.
+	configured := state.RunMode(l.config.Mode)
+	if (configured == state.RunModeManual && l.canonical.Mode != state.RunModeManual) ||
+		(configured == state.RunModeSupervised && l.canonical.Mode == state.RunModeAuto) {
+		return l.emitEventChecked(ingest.EventModeChanged, map[string]any{
+			"mode":         configured,
+			"requested_by": "config",
+			"reason":       "more restrictive startup mode",
+		})
+	}
+	return nil
 }
 
 func (l *Loop) loadCanonicalSnapshot() (bool, error) {
