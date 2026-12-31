@@ -5,12 +5,12 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	sprites "github.com/superfly/sprites-go"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
-	sprites "github.com/superfly/sprites-go"
 
 	"github.com/poteto/noodle/event"
 	"github.com/poteto/noodle/internal/shellx"
@@ -219,6 +219,9 @@ func (d *SpritesDispatcher) uploadPromptFile(ctx context.Context, sprite spriteH
 func (d *SpritesDispatcher) buildSpriteCommand(
 	ctx context.Context, sprite spriteHandle, req DispatchRequest, systemPrompt string,
 ) (*sprites.Cmd, io.ReadCloser, error) {
+	if strings.EqualFold(strings.TrimSpace(req.Provider), "antigravity") {
+		return nil, nil, fmt.Errorf("antigravity session not available on sprites runtime")
+	}
 	var agentArgs []string
 	if strings.EqualFold(strings.TrimSpace(req.Provider), "codex") {
 		agentArgs = buildSpriteCodexArgs(req)

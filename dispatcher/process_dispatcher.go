@@ -164,7 +164,7 @@ func (d *ProcessDispatcher) prepareSessionDir(
 func (d *ProcessDispatcher) startSessionProcess(
 	ctx context.Context, req DispatchRequest,
 	systemPrompt, composedPrompt, sessionID, sessionDir, stderrPath string,
-) (*claudeController, *ProcessHandle, error) {
+) (AgentController, *ProcessHandle, error) {
 	cmd, err := d.buildCmd(req, systemPrompt)
 	if err != nil {
 		return nil, nil, fmt.Errorf("build command: %w", err)
@@ -177,7 +177,7 @@ func (d *ProcessDispatcher) startSessionProcess(
 		return nil, nil, fmt.Errorf("start process: %w", err)
 	}
 
-	controller, err := d.configureStdin(ctx, process, req.Provider, composedPrompt)
+	controller, err := d.configureStdin(ctx, process, req, composedPrompt, sessionDir)
 	if err != nil {
 		_ = process.ForceKill()
 		return nil, nil, err
@@ -198,23 +198,60 @@ func (d *ProcessDispatcher) startSessionProcess(
 
 // configureStdin sets up stdin handling for the started process. For Claude,
 // creates a controller that owns stdin for live steering and sends the prompt
-// as the first stream-json user message. For other providers (codex), writes
-// the prompt to stdin and closes it.
+// as the first stream-json user message. For Codex, writes the prompt to
+// stdin and closes it. For Antigravity, starts an ACP controller that owns
+// both pipes, completes the ACP handshake, and sends the initial prompt.
 func (d *ProcessDispatcher) configureStdin(
-	ctx context.Context, process *ProcessHandle, provider, composedPrompt string,
-) (*claudeController, error) {
-	if stringx.Normalize(provider) == "codex" {
+	ctx context.Context, process *ProcessHandle, req DispatchRequest, composedPrompt, sessionDir string,
+) (AgentController, error) {
+	switch stringx.Normalize(req.Provider) {
+	case "codex":
 		go func() {
 			_, _ = io.WriteString(process.Stdin(), composedPrompt)
 			_ = process.Stdin().Close()
 		}()
 		return nil, nil
+	case "antigravity":
+		return d.configureStdinAntigravity(ctx, process, req, composedPrompt, sessionDir)
+	default:
+		controller := newClaudeController(process.Stdin())
+		if err := controller.SendMessage(ctx, composedPrompt); err != nil {
+			return nil, fmt.Errorf("send initial prompt: %w", err)
+		}
+		return controller, nil
 	}
-	controller := newClaudeController(process.Stdin())
-	if err := controller.SendMessage(ctx, composedPrompt); err != nil {
-		return nil, fmt.Errorf("send initial prompt: %w", err)
+}
+
+func (d *ProcessDispatcher) configureStdinAntigravity(
+	ctx context.Context, process *ProcessHandle, req DispatchRequest, composedPrompt, sessionDir string,
+) (AgentController, error) {
+	var rawLog io.Writer
+	if strings.TrimSpace(sessionDir) != "" {
+		rawFile, err := os.Create(filepath.Join(sessionDir, "raw.ndjson"))
+		if err != nil {
+			return nil, fmt.Errorf("open antigravity acp raw log: %w", err)
+		}
+		rawLog = rawFile
 	}
-	return controller, nil
+	acp := newACPController(process.Stdin(), process.Stdout(), acpControllerConfig{
+		Cwd:            req.WorktreePath,
+		Model:          req.Model,
+		ReasoningLevel: req.ReasoningLevel,
+		RawLog:         rawLog,
+		OnDone: func() {
+			_ = process.Terminate()
+		},
+	})
+	acp.Start()
+	if err := acp.Handshake(ctx); err != nil {
+		acp.Close()
+		return nil, err
+	}
+	if err := acp.SendMessage(ctx, composedPrompt); err != nil {
+		acp.Close()
+		return nil, fmt.Errorf("send initial antigravity prompt: %w", err)
+	}
+	return acp, nil
 }
 
 // buildCmd constructs an exec.Cmd for the provider. The stamp processor runs
@@ -232,6 +269,11 @@ func (d *ProcessDispatcher) buildCmd(req DispatchRequest, systemPrompt string) (
 	switch provider {
 	case "codex":
 		args := codexBaseArgs(req)
+		args = append(args, extraArgs...)
+		return exec.Command(binary, args...), nil
+
+	case "antigravity":
+		args := antigravityBaseArgs(req)
 		args = append(args, extraArgs...)
 		return exec.Command(binary, args...), nil
 
@@ -268,6 +310,14 @@ func (d *ProcessDispatcher) resolveAgentBinary(provider string) string {
 			}
 		}
 		return "codex"
+	case "antigravity":
+		if path := strings.TrimSpace(d.providerConfigs.Antigravity.Path); path != "" {
+			candidate := filepath.Join(filex.ExpandHome(path), "agy")
+			if _, err := os.Stat(candidate); err == nil {
+				return candidate
+			}
+		}
+		return "agy"
 	default:
 		if path := strings.TrimSpace(d.providerConfigs.Claude.Path); path != "" {
 			candidate := filepath.Join(filex.ExpandHome(path), "claude")
@@ -283,6 +333,8 @@ func (d *ProcessDispatcher) resolveExtraArgs(provider string) []string {
 	switch stringx.Normalize(provider) {
 	case "codex":
 		return d.providerConfigs.Codex.Args
+	case "antigravity":
+		return d.providerConfigs.Antigravity.Args
 	default:
 		return d.providerConfigs.Claude.Args
 	}

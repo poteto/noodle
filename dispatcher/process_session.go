@@ -2,6 +2,9 @@ package dispatcher
 
 import (
 	"context"
+	"encoding/json"
+	"os"
+	"strings"
 
 	"github.com/poteto/noodle/event"
 	"github.com/poteto/noodle/parse"
@@ -13,7 +16,8 @@ import (
 type processSession struct {
 	sessionBase
 	process    *ProcessHandle
-	controller *claudeController // nil for non-steerable sessions
+	controller AgentController // nil for non-steerable sessions
+	acp        *acpController  // non-nil only for antigravity sessions
 	warnings   []string
 }
 
@@ -25,12 +29,12 @@ type processSessionConfig struct {
 	stampedPath   string
 	prompt        string
 	warnings      []string
-	controller    *claudeController // nil for non-steerable sessions
+	controller    AgentController // nil for non-steerable sessions
 	sink          SessionEventSink
 }
 
 func newProcessSession(cfg processSessionConfig) *processSession {
-	return &processSession{
+	s := &processSession{
 		sessionBase: newSessionBase(sessionBaseConfig{
 			id:            cfg.id,
 			eventWriter:   cfg.eventWriter,
@@ -43,6 +47,10 @@ func newProcessSession(cfg processSessionConfig) *processSession {
 		controller: cfg.controller,
 		warnings:   append([]string(nil), cfg.warnings...),
 	}
+	if acp, ok := cfg.controller.(*acpController); ok {
+		s.acp = acp
+	}
+	return s
 }
 
 func (s *processSession) start(ctx context.Context) {
@@ -52,6 +60,10 @@ func (s *processSession) start(ctx context.Context) {
 	go func() {
 		defer s.wg.Done()
 		defer s.closeStreamDone()
+		if s.acp != nil {
+			s.processACPStream(s.acp)
+			return
+		}
 		interceptor := &canonicalLineInterceptor{onLine: func(line []byte) {
 			s.consumeCanonicalLine(line, s.processHook)
 		}}
@@ -74,10 +86,38 @@ func (s *processSession) start(ctx context.Context) {
 	}
 }
 
+// processACPStream drains canonical events from an ACP controller (which
+// owns the child process stdout) into the same consumption path the stamp
+// pipeline feeds for NDJSON providers.
+func (s *processSession) processACPStream(acp *acpController) {
+	var canonicalFile *os.File
+	if strings.TrimSpace(s.canonicalPath) != "" {
+		f, err := os.Create(s.canonicalPath)
+		if err != nil {
+			s.publish(SessionEvent{Type: "warning", Message: "create canonical file: " + err.Error(), Timestamp: nowUTC()})
+		} else {
+			canonicalFile = f
+			defer f.Close()
+		}
+	}
+	for ev := range acp.Events() {
+		line, err := json.Marshal(ev)
+		if err != nil {
+			continue
+		}
+		if canonicalFile != nil {
+			_, _ = canonicalFile.Write(append(line, '\n'))
+		}
+		s.consumeCanonicalLine(line, s.processHook)
+	}
+}
+
 func (s *processSession) processHook(ce parse.CanonicalEvent) {
 	s.observeCanonicalEvent(ce)
 	if s.controller != nil {
-		s.controller.NotifyEvent(string(ce.Type))
+		if notifier, ok := s.controller.(interface{ NotifyEvent(string) }); ok {
+			notifier.NotifyEvent(string(ce.Type))
+		}
 	}
 }
 

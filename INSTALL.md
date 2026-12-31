@@ -57,7 +57,7 @@ Write them to the same paths under the project root (`.agents/skills/noodle/...`
 
 **Skip if:** `.noodle.toml` exists at the project root.
 
-Ask the user which provider they use: **Claude** or **Codex**. Then generate `.noodle.toml`:
+Ask the user which provider they use: **Claude**, **Codex**, or **Antigravity**. Then generate `.noodle.toml`:
 
 For **Claude**:
 ```toml
@@ -87,6 +87,27 @@ model = "gpt-5.4"
 
 [skills]
 paths = [".agents/skills"]
+
+[adapters.backlog.scripts]
+sync = "adapters/backlog-sync"
+add = "adapters/backlog-add"
+done = "adapters/backlog-done"
+edit = "adapters/backlog-edit"
+```
+
+For **Antigravity** (Google Antigravity CLI/IDE agent via ACP — requires the `agy` CLI on PATH; sign in once with `agy acp --login` or set `GEMINI_API_KEY`):
+```toml
+mode = "supervised"
+
+[routing.defaults]
+provider = "antigravity"
+model = "<model id offered by your Antigravity account>"
+
+[skills]
+paths = [".agents/skills"]
+
+[agents.antigravity]
+args = ["--sandbox"]
 
 [adapters.backlog.scripts]
 sync = "adapters/backlog-sync"

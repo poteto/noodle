@@ -54,7 +54,12 @@ func loadSkillBundle(
 		return loadedSkill{}, err
 	}
 
-	isCodex := strings.EqualFold(strings.TrimSpace(provider), "codex")
+	inlineRefLimit := strings.EqualFold(strings.TrimSpace(provider), "codex") ||
+		strings.EqualFold(strings.TrimSpace(provider), "antigravity")
+	refLimitLabel := "Codex"
+	if strings.EqualFold(strings.TrimSpace(provider), "antigravity") {
+		refLimitLabel = "Antigravity"
+	}
 	budgetUsed := 0
 	omitted := make([]string, 0)
 
@@ -63,7 +68,7 @@ func loadSkillBundle(
 		if err != nil {
 			return loadedSkill{}, fmt.Errorf("read reference file %s: %w", referenceFile.RelativePath, err)
 		}
-		if isCodex && budgetUsed+len(content) > codexSkillRefsLimitBytes {
+		if inlineRefLimit && budgetUsed+len(content) > codexSkillRefsLimitBytes {
 			omitted = append(omitted, referenceFile.RelativePath)
 			continue
 		}
@@ -78,14 +83,16 @@ func loadSkillBundle(
 	if len(omitted) > 0 {
 		sort.Strings(omitted)
 		warnings = append(warnings,
-			fmt.Sprintf("Codex reference truncation: omitted %d files (%s)",
+			fmt.Sprintf("%s reference truncation: omitted %d files (%s)",
+				refLimitLabel,
 				len(omitted),
 				strings.Join(omitted, ", "),
 			),
 		)
 		sections = append(sections,
 			fmt.Sprintf(
-				"## Reference Truncation\nOmitted files due 50KB Codex reference limit: %s",
+				"## Reference Truncation\nOmitted files due 50KB %s reference limit: %s",
+				refLimitLabel,
 				strings.Join(omitted, ", "),
 			),
 		)
