@@ -1,3 +1,4 @@
+import { useLocale } from "~/i18n";
 import type { Stage, StageStatus } from "~/client";
 
 const dotClass: Record<StageStatus, string> = {
@@ -10,6 +11,7 @@ const dotClass: Record<StageStatus, string> = {
 };
 
 export function StageRail({ stages }: { stages: Stage[] }) {
+  const { t } = useLocale();
   if (stages.length === 0) {
     return null;
   }
@@ -32,7 +34,7 @@ export function StageRail({ stages }: { stages: Stage[] }) {
             }}
           >
             <div className={`stage-dot ${dotClass[stage.status] || "pending"}`} />
-            <span>{stage.task_key || stage.skill || `Stage ${i + 1}`}</span>
+            <span>{stage.task_key || stage.skill || `${t("stage")} ${i + 1}`}</span>
           </div>
         );
       })}

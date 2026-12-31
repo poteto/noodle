@@ -1,3 +1,4 @@
+import { useLocale, statusText } from "~/i18n";
 import { useRef, useEffect, useCallback } from "react";
 import { Plus, Minus } from "lucide-react";
 import { easeCubicOut, hierarchy, select, tree, zoom as createZoom, zoomIdentity } from "d3";
@@ -48,12 +49,12 @@ function esc(s: string): string {
     .replaceAll('"', "&quot;");
 }
 
-function nodeHTML(data: TreeNodeData): string {
+function nodeHTML(data: TreeNodeData, t: ReturnType<typeof useLocale>["t"]): string {
   const isActive = data.status === "active" || data.status === "running";
   const borderColor = isActive ? "var(--color-accent)" : "#444";
   const dotColor = statusDotColors[data.status] ?? "var(--color-border-subtle)";
 
-  const statusLine = `<div class="tree-node-status">${esc(data.status)}</div>`;
+  const statusLine = `<div class="tree-node-status">${esc(statusText(t, data.status))}</div>`;
 
   let detail = "";
   if (data.currentAction) {
@@ -103,12 +104,15 @@ function renderTree(
   svgEl: SVGSVGElement,
   snapshot: Snapshot,
   options: {
+    t: ReturnType<typeof useLocale>["t"];
     zoomRef: React.MutableRefObject<ZoomBehavior<SVGSVGElement, unknown> | null>;
     onActorClick: (sessionId: string) => void;
   },
 ) {
   const { zoomRef, onActorClick } = options;
-  const rootNode = hierarchy(snapshotToHierarchy(snapshot));
+  const data = snapshotToHierarchy(snapshot);
+  data.name = options.t("scheduler");
+  const rootNode = hierarchy(data);
   const treeLayout = tree<TreeNodeData>()
     .nodeSize([NODE_WIDTH + NODE_HORIZONTAL_GAP, NODE_HEIGHT + NODE_VERTICAL_GAP])
     .separation(() => 1);
@@ -228,11 +232,12 @@ function renderTree(
     })
     .on("mouseleave", clearTreeTooltips)
     .each(function renderNode(this: SVGForeignObjectElement, d) {
-      this.innerHTML = nodeHTML(d.data);
+      this.innerHTML = nodeHTML(d.data, options.t);
     });
 }
 
 export function TreeView() {
+  const { t } = useLocale();
   const { data: snapshot } = useSuspenseSnapshot();
   const navigate = useNavigate();
   const svgRef = useRef<SVGSVGElement>(null);
@@ -246,10 +251,10 @@ export function TreeView() {
 
   useEffect(() => {
     if (svgRef.current) {
-      renderTree(svgRef.current, snapshot, { zoomRef, onActorClick: handleActorClick });
+      renderTree(svgRef.current, snapshot, { t, zoomRef, onActorClick: handleActorClick });
     }
     return clearTreeTooltips;
-  }, [snapshot, handleActorClick]);
+  }, [snapshot, handleActorClick, t]);
 
   const handleZoomIn = useCallback(() => {
     if (svgRef.current && zoomRef.current) {

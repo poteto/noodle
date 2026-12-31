@@ -1,7 +1,9 @@
+import { useLocale, statusText } from "~/i18n";
 import type { LoopState as LoopStateType } from "~/client";
 import { useWSStatus } from "~/client";
 
 export function LoopState({ state }: { state: LoopStateType }) {
+  const { t } = useLocale();
   const wsStatus = useWSStatus();
   const disconnected = wsStatus === "disconnected";
   const label = disconnected ? "disconnected" : state;
@@ -17,7 +19,7 @@ export function LoopState({ state }: { state: LoopStateType }) {
           disconnected ? "bg-white opacity-50" : "bg-bg-depth animate-pulse-dot"
         }`}
       />
-      {label}
+      {statusText(t, label)}
     </span>
   );
 }

@@ -1,3 +1,4 @@
+import { labelText, useLocale } from "~/i18n";
 import type { EventLine } from "~/client";
 import { MarkdownBody } from "./MarkdownBody";
 
@@ -68,10 +69,11 @@ function BodyContent({ event }: { event: EventLine }) {
 }
 
 export function MessageRow({ event, hideBadge }: { event: EventLine; hideBadge?: boolean }) {
+  const { t } = useLocale();
   if (event.category === "ticket") {
     return (
       <div className="idle-divider">
-        <span>{event.label}</span>
+        <span>{labelText(t, event.label)}</span>
       </div>
     );
   }
@@ -80,7 +82,7 @@ export function MessageRow({ event, hideBadge }: { event: EventLine; hideBadge?:
   if (event.label === "Spawned") {
     return (
       <div className="spawn-divider">
-        <span>{event.body || "Session spawned"}</span>
+        <span>{event.body || t("sessionSpawned")}</span>
       </div>
     );
   }
@@ -101,7 +103,7 @@ export function MessageRow({ event, hideBadge }: { event: EventLine; hideBadge?:
   if (tc === "type-tool") {
     return (
       <div className={`message-row ${tc} tool-oneliner`}>
-        {!hideBadge && <span className={`msg-badge ${badgeCls}`}>{event.label}</span>}
+        {!hideBadge && <span className={`msg-badge ${badgeCls}`}>{labelText(t, event.label)}</span>}
         <span className="tool-summary">{event.body.split("\n")[0].trim()}</span>
       </div>
     );
@@ -110,7 +112,7 @@ export function MessageRow({ event, hideBadge }: { event: EventLine; hideBadge?:
   return (
     <div className={`message-row ${tc}`}>
       <div className="msg-meta">
-        <span className={`msg-badge ${badgeCls}`}>{event.label}</span>
+        <span className={`msg-badge ${badgeCls}`}>{labelText(t, event.label)}</span>
         <span>{formatTime(event.at)}</span>
       </div>
       <BodyContent event={event} />

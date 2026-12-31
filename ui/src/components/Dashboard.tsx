@@ -1,3 +1,4 @@
+import { useLocale, statusText } from "~/i18n";
 import { useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowUp, ArrowDown } from "lucide-react";
@@ -71,17 +72,18 @@ function statusClass(status: string): string {
   return "bg-border-subtle text-text-primary";
 }
 
-const COLUMNS: { key: SortKey; label: string }[] = [
-  { key: "id", label: "ID" },
-  { key: "title", label: "TITLE" },
-  { key: "status", label: "STATUS" },
-  { key: "host", label: "HOST" },
-  { key: "model", label: "MODEL" },
-  { key: "duration", label: "DURATION" },
-  { key: "cost", label: "COST" },
-];
+const COLUMNS = [
+  { key: "id", label: "id" },
+  { key: "title", label: "title" },
+  { key: "status", label: "status" },
+  { key: "host", label: "host" },
+  { key: "model", label: "modelLabel" },
+  { key: "duration", label: "duration" },
+  { key: "cost", label: "costColumn" },
+] as const;
 
 export function Dashboard() {
+  const { t } = useLocale();
   const { data: snapshot } = useSuspenseSnapshot();
   const navigate = useNavigate();
   const [sortKey, setSortKey] = useState<SortKey>("id");
@@ -114,7 +116,7 @@ export function Dashboard() {
     <div className="flex flex-col h-full bg-bg-depth text-text-primary">
       {/* Header */}
       <header className="feed-header">
-        <div className="feed-title">Dashboard</div>
+        <div className="feed-title">{t("dashboard")}</div>
         <button
           type="button"
           onClick={() => navigate({ to: "/" })}
@@ -125,16 +127,16 @@ export function Dashboard() {
             fontWeight: 700,
           }}
         >
-          New Order
+          {t("newOrder")}
         </button>
       </header>
 
       {/* Stats bar */}
       <div className="flex gap-4 px-6 py-4 border-b border-border-subtle" data-testid="stats-bar">
-        <StatCard label="TOTAL" value={totalCount} />
-        <StatCard label="ACTIVE" value={activeCount} />
-        <StatCard label="COMPLETED" value={recentCount} />
-        <StatCard label="COST" value={formatCost(snapshot.total_cost_usd)} />
+        <StatCard label={t("total")} value={totalCount} />
+        <StatCard label={t("activeCount")} value={activeCount} />
+        <StatCard label={t("completedCount")} value={recentCount} />
+        <StatCard label={t("costColumn")} value={formatCost(snapshot.total_cost_usd)} />
       </div>
 
       {/* Session grid */}
@@ -148,7 +150,7 @@ export function Dashboard() {
                   onClick={() => handleSort(col.key)}
                   className="text-left px-3 py-2 font-display font-bold text-sm text-accent tracking-wider cursor-pointer select-none hover:underline transition-colors duration-150"
                 >
-                  {col.label}
+                  {t(col.label)}
                   {sortKey === col.key && (
                     <span
                       className="ml-1 inline-block align-middle"
@@ -181,7 +183,7 @@ export function Dashboard() {
                     className={`inline-block px-2 py-0.5 font-mono text-xs font-bold uppercase ${statusClass(row.status)}`}
                     data-testid="status-badge"
                   >
-                    {row.status}
+                    {statusText(t, row.status)}
                   </span>
                 </td>
                 <td className="px-3 py-2 font-mono text-sm">{row.host}</td>
@@ -196,11 +198,10 @@ export function Dashboard() {
                   colSpan={7}
                   className="px-3 py-8 text-center font-mono text-sm text-text-tertiary"
                 >
-                  No sessions yet. Noodle runs sessions when the scheduler creates orders from your
-                  backlog.
+                  {t("emptySessions")}
                   <br />
                   <Link to="/onboarding" className="text-accent hover:underline">
-                    Learn how the loop works
+                    {t("learnMore")}
                   </Link>
                 </td>
               </tr>

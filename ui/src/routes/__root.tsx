@@ -1,3 +1,4 @@
+import { LocaleProvider } from "~/i18n";
 import { Suspense, useMemo, useCallback, useEffect } from "react";
 import { createRootRoute, Outlet, useLocation, useNavigate } from "@tanstack/react-router";
 import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
@@ -64,7 +65,9 @@ function WSConnectionBridge() {
 export const Route = createRootRoute({
   component: () => (
     <QueryClientProvider client={queryClient}>
-      <RootComponent />
+      <LocaleProvider>
+        <RootComponent />
+      </LocaleProvider>
     </QueryClientProvider>
   ),
 });
