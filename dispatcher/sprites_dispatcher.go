@@ -79,6 +79,10 @@ func (d *SpritesDispatcher) Dispatch(ctx context.Context, req DispatchRequest) (
 	}
 	req.Runtime = reqRuntime
 
+	if strings.EqualFold(strings.TrimSpace(req.Provider), "antigravity") {
+		return nil, fmt.Errorf("antigravity session not available on sprites runtime")
+	}
+
 	if d.runtimeDir == "" {
 		return nil, fmt.Errorf("runtime directory not set")
 	}
@@ -219,9 +223,6 @@ func (d *SpritesDispatcher) uploadPromptFile(ctx context.Context, sprite spriteH
 func (d *SpritesDispatcher) buildSpriteCommand(
 	ctx context.Context, sprite spriteHandle, req DispatchRequest, systemPrompt string,
 ) (*sprites.Cmd, io.ReadCloser, error) {
-	if strings.EqualFold(strings.TrimSpace(req.Provider), "antigravity") {
-		return nil, nil, fmt.Errorf("antigravity session not available on sprites runtime")
-	}
 	var agentArgs []string
 	if strings.EqualFold(strings.TrimSpace(req.Provider), "codex") {
 		agentArgs = buildSpriteCodexArgs(req)
