@@ -37,7 +37,7 @@ func (l *Loop) mergeOrdersNext() (mergeResult, error) {
 	if err != nil {
 		return mergeResult{}, err
 	}
-	return consumeOrdersNext(l.deps.OrdersNextFile, orders)
+	return consumeOrdersNext(l.projectDir, l.deps.OrdersNextFile, orders)
 }
 
 // handlePromotionResult processes the side effects of an orders-next
@@ -395,6 +395,14 @@ func (l *Loop) planCycleSpawns(orders OrdersFile, brief mise.Brief, capacity int
 		blockedOrders[targetID] = "pending_review"
 	}
 
+	// Orders restored from disk may predate the promotion check. Skip them
+	// before planning so they don't consume slots needed by local work.
+	scope := l.orderScope()
+	for _, order := range orders.Orders {
+		if err := scope.check(order.ID); err != nil {
+			blockedOrders[order.ID] = "repository_mismatch"
+		}
+	}
 	plan := dispatch.PlanDispatches(l.canonical, capacity, blockedOrders)
 	if len(plan.Candidates) == 0 {
 		return nil, nil

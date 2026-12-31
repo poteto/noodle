@@ -34,6 +34,9 @@ func (l *Loop) controlEnqueue(cmd ControlCommand) error {
 	if orderID == "" {
 		return fmt.Errorf("enqueue requires order_id")
 	}
+	if err := l.orderScope().check(orderID); err != nil {
+		return err
+	}
 	prompt := strings.TrimSpace(cmd.Prompt)
 	taskKey := strings.TrimSpace(cmd.TaskKey)
 	if taskKey == "" {

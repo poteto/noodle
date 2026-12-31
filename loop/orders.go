@@ -299,7 +299,7 @@ type mergeResult struct {
 // re-promotes idempotently — duplicate order IDs across the two files are
 // skipped (not rejected), except when replacing a failed order with a new
 // active proposal for explicit restart.
-func consumeOrdersNext(nextPath string, existing OrdersFile) (mergeResult, error) {
+func consumeOrdersNext(projectDir, nextPath string, existing OrdersFile) (mergeResult, error) {
 	nextData, err := os.ReadFile(nextPath)
 	if os.IsNotExist(err) {
 		return mergeResult{}, nil
@@ -323,6 +323,16 @@ func consumeOrdersNext(nextPath string, existing OrdersFile) (mergeResult, error
 		return mergeResult{}, ordersNextRejectedError{cause: cause}
 	}
 
+	// Check the whole proposal before amending or replacing any existing order.
+	scope := orderScope{projectDir: projectDir}
+	for _, order := range incoming.Orders {
+		if err := scope.check(order.ID); err != nil {
+			if renameErr := os.Rename(nextPath, nextPath+".bad"); renameErr != nil {
+				return mergeResult{}, fmt.Errorf("preserve rejected orders-next: %w", renameErr)
+			}
+			return mergeResult{}, ordersNextRejectedError{cause: err}
+		}
+	}
 	emptyPromotion := len(incoming.Orders) == 0
 
 	// Build index of existing order IDs for dedup/replacement decisions.

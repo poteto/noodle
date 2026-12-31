@@ -17,6 +17,9 @@ import (
 
 // mergeCookWorktree merges the cook's worktree to main.
 func (l *Loop) mergeCookWorktree(ctx context.Context, cook *cookHandle) error {
+	if err := l.orderScope().check(cook.orderID); err != nil {
+		return err
+	}
 	syncResult, hasSyncResult, err := l.readSessionSyncResult(cook.session.ID())
 	if err != nil {
 		return err
