@@ -1,3 +1,4 @@
+import { labelText, useLocale, statusText } from "~/i18n";
 import {
   useActiveChannel,
   useSuspenseSnapshot,
@@ -36,23 +37,24 @@ function findOrderForSession(sessionId: string, snapshot: Snapshot): Order | und
 }
 
 function SystemFooter({ snapshot }: { snapshot: Snapshot }) {
+  const { t } = useLocale();
   return (
     <div className="context-footer">
       <div className="context-footer-grid">
         <div>
-          <div className="context-footer-label">Loop</div>
-          <div className="context-footer-value">{snapshot.loop_state}</div>
+          <div className="context-footer-label">{t("loop")}</div>
+          <div className="context-footer-value">{statusText(t, snapshot.loop_state)}</div>
         </div>
         <div>
-          <div className="context-footer-label">Active</div>
+          <div className="context-footer-label">{t("active")}</div>
           <div className="context-footer-value">{snapshot.active.length}</div>
         </div>
         <div>
-          <div className="context-footer-label">Orders</div>
+          <div className="context-footer-label">{t("orders")}</div>
           <div className="context-footer-value">{snapshot.orders.length}</div>
         </div>
         <div>
-          <div className="context-footer-label">Cost</div>
+          <div className="context-footer-label">{t("cost")}</div>
           <div className="context-footer-value">{formatCost(snapshot.total_cost_usd)}</div>
         </div>
       </div>
@@ -61,24 +63,25 @@ function SystemFooter({ snapshot }: { snapshot: Snapshot }) {
 }
 
 function SchedulerContext({ snapshot }: { snapshot: Snapshot }) {
+  const { t } = useLocale();
   const warningCount = snapshot.warnings?.length ?? 0;
   const warningsWithKeys = keyByOccurrence(snapshot.warnings ?? []);
   const completedOrders = snapshot.orders.filter((o) => o.status === "completed").length;
 
   return (
     <>
-      <div className="context-header">System Status</div>
+      <div className="context-header">{t("systemStatus")}</div>
 
       <div className="metric-grid">
-        <MetricCard label="Loop" value={snapshot.loop_state} />
-        <MetricCard label="Active" value={String(snapshot.active.length)} />
-        <MetricCard label="Orders" value={String(snapshot.orders.length)} />
-        <MetricCard label="Cost" value={formatCost(snapshot.total_cost_usd)} />
+        <MetricCard label={t("loop")} value={statusText(t, snapshot.loop_state)} />
+        <MetricCard label={t("active")} value={String(snapshot.active.length)} />
+        <MetricCard label={t("orders")} value={String(snapshot.orders.length)} />
+        <MetricCard label={t("cost")} value={formatCost(snapshot.total_cost_usd)} />
       </div>
 
       {snapshot.active.length > 0 && (
         <>
-          <div className="ctx-section-label">Active Agents</div>
+          <div className="ctx-section-label">{t("activeAgents")}</div>
           <div className="stage-rail">
             {snapshot.active.map((s) => {
               const isRunning = s.status === "running";
@@ -95,11 +98,11 @@ function SchedulerContext({ snapshot }: { snapshot: Snapshot }) {
 
       {snapshot.orders.length > 0 && (
         <>
-          <div className="ctx-section-label">Pipeline</div>
+          <div className="ctx-section-label">{t("pipeline")}</div>
           <div className="ctx-progress">
             <div className="ctx-progress-label">
               <span>
-                {completedOrders}/{snapshot.orders.length} orders
+                {completedOrders}/{snapshot.orders.length} {t("ordersUnit")}
               </span>
             </div>
             <div className="ctx-progress-bar">
@@ -117,7 +120,7 @@ function SchedulerContext({ snapshot }: { snapshot: Snapshot }) {
 
       {warningCount > 0 && (
         <>
-          <div className="ctx-section-label">Warnings</div>
+          <div className="ctx-section-label">{t("warnings")}</div>
           <div style={{ padding: "0 16px" }}>
             <div className="file-list">
               {warningsWithKeys.map((warning) => (
@@ -138,6 +141,7 @@ function SchedulerContext({ snapshot }: { snapshot: Snapshot }) {
 }
 
 function AgentContext({ session, snapshot }: { session: Session; snapshot: Snapshot }) {
+  const { t } = useLocale();
   const order = findOrderForSession(session.id, snapshot);
 
   const completedStages = order ? order.stages.filter((s) => s.status === "completed").length : 0;
@@ -151,14 +155,14 @@ function AgentContext({ session, snapshot }: { session: Session; snapshot: Snaps
       <div className="context-header">{session.display_name || session.id}</div>
 
       <div className="metric-grid">
-        <MetricCard label="Cost" value={formatCost(session.total_cost_usd)} />
-        <MetricCard label="Duration" value={formatDuration(session.duration_seconds)} />
-        <MetricCard label="Context" value={`${cwPct}%`} />
-        <MetricCard label="Model" value={session.model} />
+        <MetricCard label={t("cost")} value={formatCost(session.total_cost_usd)} />
+        <MetricCard label={t("durationLabel")} value={formatDuration(session.duration_seconds)} />
+        <MetricCard label={t("context")} value={`${cwPct}%`} />
+        <MetricCard label={t("model")} value={session.model} />
       </div>
 
       <div className="ctx-inline-stat">
-        <span className="ctx-inline-stat-label">Worktree</span>
+        <span className="ctx-inline-stat-label">{t("worktree")}</span>
         <span className="ctx-inline-stat-value" title={worktreeName}>
           {worktreeName}
         </span>
@@ -176,14 +180,16 @@ function AgentContext({ session, snapshot }: { session: Session; snapshot: Snaps
           />
         </div>
         <div className="ctx-progress-label">
-          <span>{cwPct}% context used</span>
+          <span>
+            {cwPct}% {t("contextUsed")}
+          </span>
         </div>
       </div>
 
       {/* Stage pipeline */}
       {order && (
         <>
-          <div className="ctx-section-label">Pipeline</div>
+          <div className="ctx-section-label">{t("pipeline")}</div>
           <StageRail stages={order.stages} />
 
           {totalStages > 0 && (
@@ -196,7 +202,7 @@ function AgentContext({ session, snapshot }: { session: Session; snapshot: Snaps
               </div>
               <div className="ctx-progress-label">
                 <span>
-                  {completedStages}/{totalStages} stages
+                  {completedStages}/{totalStages} {labelText(t, "stages")}
                 </span>
               </div>
             </div>
@@ -208,11 +214,12 @@ function AgentContext({ session, snapshot }: { session: Session; snapshot: Snaps
 }
 
 function ReviewDiffPanel({ review }: { review: PendingReviewItem }) {
+  const { t } = useLocale();
   const { data, isLoading, error } = useReviewDiff(review.order_id);
 
   return (
     <>
-      <div className="context-header">Review Diff</div>
+      <div className="context-header">{t("reviewDiff")}</div>
       <DiffViewer
         diff={data?.diff ?? ""}
         stat={data?.stat ?? ""}
@@ -224,6 +231,7 @@ function ReviewDiffPanel({ review }: { review: PendingReviewItem }) {
 }
 
 export function ContextPanel() {
+  const { t } = useLocale();
   const { activeChannel } = useActiveChannel();
   const { data: snapshot } = useSuspenseSnapshot();
 
@@ -239,7 +247,7 @@ export function ContextPanel() {
 
   let content = (
     <>
-      <div className="context-header">Agent</div>
+      <div className="context-header">{t("agent")}</div>
       <div className="context-body">
         <span
           style={{
@@ -248,7 +256,7 @@ export function ContextPanel() {
             color: "var(--color-text-tertiary)",
           }}
         >
-          Session not found
+          {t("sessionNotFound")}
         </span>
       </div>
     </>

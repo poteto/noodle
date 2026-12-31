@@ -1,3 +1,4 @@
+import { labelText, useLocale, statusText } from "~/i18n";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useSuspenseSnapshot, useSessionEvents, useSendControl, formatCost } from "~/client";
@@ -22,6 +23,7 @@ function isScheduleOnlyOrder(order: { stages: { task_key?: string }[] }): boolea
 }
 
 export function SchedulerFeed() {
+  const { t } = useLocale();
   const { data: snapshot } = useSuspenseSnapshot();
   const { mutate: send, isPending } = useSendControl();
   const [input, setInput] = useState("");
@@ -61,16 +63,16 @@ export function SchedulerFeed() {
   let emptyMessage: React.ReactNode | undefined;
   if (events.length === 0) {
     if (isBootstrappingSchedule || isBootstrappingSchedulePending) {
-      emptyMessage = "Bootstrapping schedule skill. This usually takes a few seconds.";
+      emptyMessage = t("bootstrapHint");
     } else if (!schedulerSession) {
       emptyMessage = (
         <>
-          {"The scheduler starts when you run "}
+          {t("startBeforeCommand")}
           <code style={{ fontFamily: "var(--font-mono)" }}>noodle start</code>
-          {" and have skills installed."}
+          {t("startAfterCommand")}
           <br />
           <Link to="/onboarding" style={{ color: "var(--color-accent)" }}>
-            Learn how the loop works
+            {t("learnMore")}
           </Link>
         </>
       );
@@ -108,7 +110,7 @@ export function SchedulerFeed() {
 
   function renderInputLabel() {
     if (isBootstrappingSchedule || isBootstrappingSchedulePending) {
-      return "Bootstrapping schedule skill...";
+      return t("bootstrapPending");
     }
     if (isSchedulerThinking) {
       return (
@@ -118,21 +120,21 @@ export function SchedulerFeed() {
             <span className="thinking-dot" />
             <span className="thinking-dot" />
           </span>
-          Thinking…
+          {t("thinking")}
         </>
       );
     }
-    return "Talk to the scheduler...";
+    return t("talkToTheScheduler");
   }
 
   return (
     <>
       <header className="feed-header">
         <div className="feed-title">
-          Scheduler
-          <span className="feed-badge badge-task">{snapshot.loop_state}</span>
+          {t("scheduler")}
+          <span className="feed-badge badge-task">{statusText(t, snapshot.loop_state)}</span>
           {(isBootstrappingSchedule || isBootstrappingSchedulePending) && (
-            <span className="feed-badge badge-task">bootstrap</span>
+            <span className="feed-badge badge-task">{labelText(t, "bootstrap")}</span>
           )}
           {schedulerSession && <span className="feed-badge">{schedulerSession.model}</span>}
         </div>
@@ -152,7 +154,7 @@ export function SchedulerFeed() {
             onClick={handleStopAll}
             disabled={isPending}
           >
-            Stop All
+            {t("stopAll")}
           </button>
         </div>
       </header>
@@ -181,20 +183,20 @@ export function SchedulerFeed() {
                 resizeTextarea();
               }}
               onKeyDown={handleKeyDown}
-              placeholder="Enter instructions or critique..."
+              placeholder={t("enterInstructionsOrCritique")}
               rows={1}
             />
             <div className="input-hint">
               <kbd>Enter</kbd>
-              <span>send</span>
+              <span>{t("sendHint")}</span>
               <kbd>Shift+Enter</kbd>
-              <span>newline</span>
+              <span>{t("newline")}</span>
             </div>
           </div>
           <div className="input-row-actions">
             {isSchedulerThinking && (
               <button type="button" className="btn-stop" onClick={handleStop} disabled={isPending}>
-                {isPending ? "Stopping…" : "Stop"}
+                {isPending ? t("stopping") : t("stop")}
               </button>
             )}
             <button
@@ -203,7 +205,7 @@ export function SchedulerFeed() {
               onClick={handleSubmit}
               disabled={isPending || !input.trim()}
             >
-              Send
+              {t("send")}
             </button>
           </div>
         </div>

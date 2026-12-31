@@ -1,3 +1,4 @@
+import { useLocale, LanguagePicker, statusText } from "~/i18n";
 import { useState } from "react";
 import { useActiveChannel, useSuspenseSnapshot, useWSStatus, formatCost } from "~/client";
 import type { ChannelId, StageStatus } from "~/client";
@@ -25,6 +26,7 @@ const stageStatusIcon: Record<StageStatus, { icon: React.ReactNode; cls: string 
 };
 
 function ConnectionDot() {
+  const { t } = useLocale();
   const status = useWSStatus();
   let cls = "idle";
   if (status === "connected") {
@@ -32,7 +34,13 @@ function ConnectionDot() {
   } else if (status === "connecting") {
     cls = "thinking";
   }
-  return <div className={`status-dot ${cls}`} role="status" aria-label={`Connection: ${status}`} />;
+  return (
+    <div
+      className={`status-dot ${cls}`}
+      role="status"
+      aria-label={`${t("connection")}: ${statusText(t, status)}`}
+    />
+  );
 }
 
 function NavLink({
@@ -78,10 +86,6 @@ function statusLabel(status: ReturnType<typeof useWSStatus>): string {
   return "offline";
 }
 
-function stageNodeKey(orderID: string, stageIndex: number): string {
-  return `${orderID}:${stageIndex}`;
-}
-
 function isScheduleOnlyOrder(order: { stages: { task_key?: string }[] }): boolean {
   return (
     order.stages.length > 0 &&
@@ -90,6 +94,7 @@ function isScheduleOnlyOrder(order: { stages: { task_key?: string }[] }): boolea
 }
 
 export function Sidebar() {
+  const { t } = useLocale();
   const { data: snapshot } = useSuspenseSnapshot();
   const { activeChannel } = useActiveChannel();
   const { pathname } = useLocation();
@@ -156,38 +161,38 @@ export function Sidebar() {
         <div className="logo-mark" />
         <span>NOODLE</span>
         <span className="header-status">
-          <ConnectionDot /> {currentStatusLabel}
+          <ConnectionDot /> {statusText(t, currentStatusLabel)}
         </span>
       </div>
 
-      <nav className="sidebar-nav" aria-label="Main navigation">
+      <nav className="sidebar-nav" aria-label={t("mainNavigation")}>
         <NavLink
           to="/dashboard"
-          label="Dashboard"
+          label={t("dashboard")}
           active={pathname === "/dashboard"}
           icon={<LayoutGrid className="nav-icon" size={16} strokeWidth={1.5} />}
         />
         <NavLink
           to="/"
-          label="Live Feed"
+          label={t("liveFeed")}
           active={isFeedRoute}
           icon={<User className="nav-icon" size={16} strokeWidth={1.5} />}
         />
         <NavLink
           to="/topology"
-          label="Topology"
+          label={t("topology")}
           active={pathname === "/topology"}
           icon={<Network className="nav-icon" size={16} strokeWidth={1.5} />}
         />
         <NavLink
           to="/reviews"
-          label={`Reviews${snapshot.pending_review_count ? ` (${snapshot.pending_review_count})` : ""}`}
+          label={`${t("reviews")}${snapshot.pending_review_count ? ` (${snapshot.pending_review_count})` : ""}`}
           active={pathname === "/reviews"}
           icon={<BadgeCheck className="nav-icon" size={16} strokeWidth={1.5} />}
         />
       </nav>
 
-      <div className="section-label">Agents</div>
+      <div className="section-label">{t("agents")}</div>
       <ul className="agent-list">
         <li>
           <button
@@ -197,9 +202,9 @@ export function Sidebar() {
           >
             <div className="agent-avatar">S</div>
             <div className="agent-info">
-              <span className="agent-name">Scheduler</span>
+              <span className="agent-name">{t("scheduler")}</span>
               <span className="agent-meta-line">
-                {schedulerRunning ? "MONITORING THE SITUATION" : "IDLE"}
+                {schedulerRunning ? t("monitoringTheSituation") : t("schedulerIdle")}
               </span>
             </div>
             <div className={`status-dot ${wsStatus === "connected" ? "active" : "idle"}`} />
@@ -208,24 +213,21 @@ export function Sidebar() {
       </ul>
 
       <div className="section-label">
-        Orders <span className="section-count">{visibleOrders.length}</span>
+        {t("orders")} <span className="section-count">{visibleOrders.length}</span>
       </div>
 
       <div className="agent-tree">
-        {visibleOrders.length === 0 && (
-          <div className="orders-empty">
-            No orders yet. The scheduler will create orders once it reads your backlog.
-          </div>
-        )}
+        {visibleOrders.length === 0 && <div className="orders-empty">{t("emptyOrders")}</div>}
         {visibleOrders.map((order) => {
           const isExpanded = expandedOrders.has(order.id);
+          const occurrences = new Map<string, number>();
           const hasActiveStage = order.stages.some((s) => s.status === "active");
           const isBootstrapScheduleOrder =
             (bootstrapScheduleRunning || bootstrapSchedulePending) &&
             order.id.toLowerCase().trim() === "schedule" &&
             isScheduleOnlyOrder(order);
           const orderLabel = isBootstrapScheduleOrder
-            ? "Bootstrapping schedule skill"
+            ? t("bootstrappingScheduleSkill")
             : order.title || order.id;
           const orderActive = order.stages.some((s) => {
             let sessionID = s.session_id;
@@ -271,13 +273,16 @@ export function Sidebar() {
                     ? { type: "agent", sessionId: stageSessionID }
                     : null;
                   const info = stageStatusIcon[stage.status] || stageStatusIcon.pending;
-                  const stageBaseLabel = stage.task_key || stage.skill || "Stage";
+                  const stageBaseLabel = stage.task_key || stage.skill || t("stage");
                   const stageLabel = `${stageBaseLabel} ${i + 1}`;
+                  const identity = stage.task_key || stage.skill || "stage";
+                  const occurrence = (occurrences.get(identity) ?? 0) + 1;
+                  occurrences.set(identity, occurrence);
 
                   return (
                     <button
                       type="button"
-                      key={stageNodeKey(order.id, i)}
+                      key={JSON.stringify([identity, occurrence])}
                       className={`tree-stage ${info.cls} ${agentChannel ? "stage-clickable" : ""}`}
                       onClick={(event) => {
                         event.stopPropagation();
@@ -299,8 +304,9 @@ export function Sidebar() {
         })}
       </div>
 
+      <LanguagePicker />
       <div className="sidebar-footer">
-        <span className="footer-label">Session Cost</span>
+        <span className="footer-label">{t("sessionCost")}</span>
         <span className="footer-value">{formatCost(snapshot.total_cost_usd)}</span>
       </div>
     </aside>

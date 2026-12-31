@@ -1,3 +1,4 @@
+import { labelText, useLocale } from "~/i18n";
 import { useState } from "react";
 import { ChevronRight } from "lucide-react";
 import type { ToolGroupData } from "./group-tools";
@@ -17,6 +18,7 @@ function eventKey(event: { at: string; category: string; label: string; body: st
 }
 
 export function ToolGroup({ group }: { group: ToolGroupData }) {
+  const { t } = useLocale();
   const [open, setOpen] = useState(false);
   const badgeCls = TOOL_BADGE_CLASS[group.label] ?? "";
 
@@ -28,9 +30,9 @@ export function ToolGroup({ group }: { group: ToolGroupData }) {
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
       >
-        <span className={`msg-badge ${badgeCls}`}>{group.label}</span>
+        <span className={`msg-badge ${badgeCls}`}>{labelText(t, group.label)}</span>
         <span className="tool-group-label">
-          {group.label} (x{group.events.length})
+          {labelText(t, group.label)} (x{group.events.length})
         </span>
         <ChevronRight className={`tool-group-chevron ${open ? "open" : ""}`} size={14} />
       </button>

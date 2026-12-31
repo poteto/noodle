@@ -1,3 +1,4 @@
+import { useLocale } from "~/i18n";
 import { HighlightedCode } from "./CodeHighlight";
 
 interface DiffViewerProps {
@@ -8,6 +9,7 @@ interface DiffViewerProps {
 }
 
 export function DiffViewer({ diff, stat, isLoading, error }: DiffViewerProps) {
+  const { t } = useLocale();
   if (error) {
     return (
       <div className="flex flex-col h-full items-center justify-center p-4">
@@ -19,7 +21,7 @@ export function DiffViewer({ diff, stat, isLoading, error }: DiffViewerProps) {
   if (isLoading) {
     return (
       <div className="flex flex-col h-full items-center justify-center p-4">
-        <p className="text-neutral-400 text-sm animate-pulse">Loading diff...</p>
+        <p className="text-neutral-400 text-sm animate-pulse">{t("loadingDiff")}</p>
       </div>
     );
   }
@@ -27,7 +29,7 @@ export function DiffViewer({ diff, stat, isLoading, error }: DiffViewerProps) {
   if (!diff && !stat) {
     return (
       <div className="flex flex-col h-full items-center justify-center p-4">
-        <p className="text-neutral-400 text-sm">No changes</p>
+        <p className="text-neutral-400 text-sm">{t("noChanges")}</p>
       </div>
     );
   }

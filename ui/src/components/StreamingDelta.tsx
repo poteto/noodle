@@ -1,3 +1,4 @@
+import { useLocale } from "~/i18n";
 import { useEffect, useRef } from "react";
 import {
   parser,
@@ -67,6 +68,7 @@ function createRenderer(root: HTMLElement) {
 }
 
 export function StreamingDelta({ sessionId }: { sessionId: string }) {
+  const { t } = useLocale();
   const containerRef = useRef<HTMLDivElement>(null);
   const wrapperRef = useRef<HTMLDivElement>(null);
   const parserRef = useRef<Parser | null>(null);
@@ -105,7 +107,7 @@ export function StreamingDelta({ sessionId }: { sessionId: string }) {
   return (
     <div ref={wrapperRef} className="message-row type-system" style={{ display: "none" }}>
       <div className="msg-meta">
-        <span className="msg-badge">Think</span>
+        <span className="msg-badge">{t("think")}</span>
       </div>
       <div ref={containerRef} className="msg-body msg-markdown" />
     </div>
