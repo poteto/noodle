@@ -39,19 +39,23 @@ func ParseFrontmatter(content []byte) (Frontmatter, []byte, error) {
 		return Frontmatter{}, content, nil
 	}
 
-	closeIdx := bytes.Index(afterOpen, frontmatterSep)
-	if closeIdx < 0 {
-		return Frontmatter{}, content, nil
+	// A closing fence must occupy its own unindented line. Inline or
+	// indented --- may be part of a YAML value.
+	closeIdx := 0
+	var body []byte
+	for {
+		line, rest, hasNewline := bytes.Cut(afterOpen[closeIdx:], []byte("\n"))
+		if bytes.Equal(bytes.TrimRight(line, " \t\r"), frontmatterSep) {
+			body = rest
+			break
+		}
+		if !hasNewline {
+			return Frontmatter{}, content, nil
+		}
+		closeIdx += len(line) + 1
 	}
 
 	yamlBlock := afterOpen[:closeIdx]
-	body := afterOpen[closeIdx+len(frontmatterSep):]
-	// Skip the rest of the closing --- line
-	if idx := bytes.IndexByte(body, '\n'); idx >= 0 {
-		body = body[idx+1:]
-	} else {
-		body = nil
-	}
 
 	var fm Frontmatter
 	if err := yaml.Unmarshal(yamlBlock, &fm); err != nil {

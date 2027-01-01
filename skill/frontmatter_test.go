@@ -165,3 +165,56 @@ Body.
 		t.Fatal("invalid YAML should return original content")
 	}
 }
+
+func TestParseFrontmatterInlineDashes(t *testing.T) {
+	tests := []struct {
+		name, content, description, body string
+	}{
+		{
+			name:        "inline delimiter",
+			content:     "---\nname: x\ndescription: fast --- safe\nschedule: hourly\n---\nBody\n",
+			description: "fast --- safe",
+			body:        "Body\n",
+		},
+		{
+			name:        "indented delimiter in YAML block",
+			content:     "---\nname: x\ndescription: |\n  fast\n  ---\n  safe\nschedule: hourly\n---\nBody\n",
+			description: "fast\n---\nsafe\n",
+			body:        "Body\n",
+		},
+		{
+			name:        "CRLF with closing whitespace",
+			content:     "---\r\nname: x\r\ndescription: fast --- safe\r\nschedule: hourly\r\n---  \r\nBody\r\n",
+			description: "fast --- safe",
+			body:        "Body\r\n",
+		},
+		{
+			name:        "closing delimiter at EOF",
+			content:     "---\nname: x\ndescription: fast --- safe\nschedule: hourly\n---",
+			description: "fast --- safe",
+			body:        "",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			fm, body, err := ParseFrontmatter([]byte(tt.content))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if fm.Name != "x" || fm.Description != tt.description || fm.Schedule != "hourly" {
+				t.Fatalf("frontmatter = %+v", fm)
+			}
+			if string(body) != tt.body {
+				t.Fatalf("body = %q, want %q", body, tt.body)
+			}
+		})
+	}
+}
+
+func TestParseFrontmatterInlineDashesWithoutClosingDelimiter(t *testing.T) {
+	content := []byte("---\nname: x\ndescription: fast --- safe\nschedule: hourly\n")
+	fm, body, err := ParseFrontmatter(content)
+	if err != nil || fm != (Frontmatter{}) || string(body) != string(content) {
+		t.Fatalf("err = %v, frontmatter = %+v, body = %q", err, fm, body)
+	}
+}
