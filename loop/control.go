@@ -17,10 +17,8 @@ import (
 	"github.com/poteto/noodle/internal/stringx"
 )
 
-func (l *Loop) controlPaths() (controlPath string, ackPath string, lockPath string) {
-	return filepath.Join(l.runtimeDir, "control.ndjson"),
-		filepath.Join(l.runtimeDir, "control-ack.ndjson"),
-		filepath.Join(l.runtimeDir, "control.lock")
+func (l *Loop) controlAckPath() string {
+	return filepath.Join(l.runtimeDir, "control-ack.ndjson")
 }
 
 func (l *Loop) lastAppliedSeqPath() string {
@@ -28,8 +26,7 @@ func (l *Loop) lastAppliedSeqPath() string {
 }
 
 func (l *Loop) hydrateProcessedCommands() error {
-	_, ackPath, _ := l.controlPaths()
-	file, err := os.Open(ackPath)
+	file, err := os.Open(l.controlAckPath())
 	if err != nil {
 		if !os.IsNotExist(err) {
 			return fmt.Errorf("open control ack file: %w", err)
@@ -74,9 +71,29 @@ func (l *Loop) hydrateProcessedCommands() error {
 	return nil
 }
 
-func (l *Loop) processControlCommands() error {
-	controlPath, ackPath, lockPath := l.controlPaths()
-	if err := os.MkdirAll(l.runtimeDir, 0o755); err != nil {
+// AppendControlCommand queues a command for the next control drain.
+func AppendControlCommand(runtimeDir string, cmd ControlCommand) error {
+	line, err := json.Marshal(cmd)
+	if err != nil {
+		return fmt.Errorf("encode control command: %w", err)
+	}
+	return withControlLock(runtimeDir, func(path string) error {
+		file, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+		if err != nil {
+			return fmt.Errorf("open control file: %w", err)
+		}
+		defer file.Close()
+		if _, err := file.Write(append(line, '\n')); err != nil {
+			return fmt.Errorf("append control command: %w", err)
+		}
+		return nil
+	})
+}
+
+// Writers must not append between the loop's read and truncate.
+func withControlLock(runtimeDir string, fn func(string) error) error {
+	lockPath := filepath.Join(runtimeDir, "control.lock")
+	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		return fmt.Errorf("create runtime directory: %w", err)
 	}
 	lock, err := os.OpenFile(lockPath, os.O_CREATE|os.O_RDWR, 0o644)
@@ -92,6 +109,14 @@ func (l *Loop) processControlCommands() error {
 		_ = releaseFileLock(lock.Fd())
 	}()
 
+	return fn(filepath.Join(runtimeDir, "control.ndjson"))
+}
+
+func (l *Loop) processControlCommands() error {
+	return withControlLock(l.runtimeDir, l.drainControlCommands)
+}
+
+func (l *Loop) drainControlCommands(controlPath string) error {
 	data, err := os.ReadFile(controlPath)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -105,7 +130,7 @@ func (l *Loop) processControlCommands() error {
 		l.TestControlAckBarrier()
 	}
 	if len(acks) > 0 {
-		if err := appendAcks(ackPath, acks); err != nil {
+		if err := appendAcks(l.controlAckPath(), acks); err != nil {
 			return err
 		}
 	}
