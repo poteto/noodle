@@ -77,7 +77,16 @@ func (s *processSession) start(ctx context.Context) {
 		s.waitForExit(ctx, stdout, stderr)
 	}()
 
-	go s.closeEventsWhenDone()
+	// A descendant can keep writing after the child exits. Cancellation
+	// must interrupt both drains even if neither read ever times out.
+	stop := context.AfterFunc(ctx, func() {
+		_ = stdout.Close()
+		_ = stderr.Close()
+	})
+	go func() {
+		defer stop()
+		s.closeEventsWhenDone()
+	}()
 
 	for _, warning := range s.warnings {
 		s.publish(SessionEvent{
@@ -106,6 +115,8 @@ func (s *processSession) waitForExit(ctx context.Context, stdout, stderr *sessio
 	stdout.processExited()
 	stderr.processExited()
 	exitCode, _ := s.process.ExitCode()
+	// Sample cancellation after the last stdout event has been processed.
+	<-s.streamDone
 	s.resolveAndMarkDone(exitCode, ctx.Err() != nil)
 }
 

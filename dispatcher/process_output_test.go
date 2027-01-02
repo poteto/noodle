@@ -84,3 +84,52 @@ func TestProcessSessionDrainsAfterExit(t *testing.T) {
 		}
 	})
 }
+
+func TestProcessSessionCancelDuringDrain(t *testing.T) {
+	dir := t.TempDir()
+	synctest.Test(t, func(t *testing.T) {
+		out, outWriter := io.Pipe()
+		defer outWriter.Close()
+		diag, diagWriter := io.Pipe()
+		defer diagWriter.Close()
+		h := &ProcessHandle{stdout: out, stderr: diag, done: make(chan struct{})}
+		s := newProcessSession(processSessionConfig{
+			id: "cancel-drain", process: h,
+			canonicalPath: filepath.Join(dir, "canonical.ndjson"),
+			stampedPath:   filepath.Join(dir, "raw.ndjson"),
+			stderrPath:    filepath.Join(dir, "stderr.log"),
+		})
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		s.start(ctx)
+		close(h.done)
+		synctest.Wait()
+		cancel()
+		synctest.Wait()
+
+		// Inherited writers can keep both reads active without ever
+		// finishing a line or reaching the idle timeout.
+		for range 3 {
+			time.Sleep(3 * time.Second)
+			_, _ = io.WriteString(outWriter, "x")
+			_, _ = io.WriteString(diagWriter, "y")
+			synctest.Wait()
+		}
+		select {
+		case <-s.Done():
+			if s.Status() != "cancelled" {
+				t.Errorf("status = %q, want cancelled", s.Status())
+			}
+		default:
+			t.Error("cancelled session still waiting for stdout")
+		}
+		select {
+		case _, ok := <-s.Events():
+			if ok {
+				t.Error("unexpected event after cancellation")
+			}
+		default:
+			t.Error("cancelled session still draining output")
+		}
+	})
+}
