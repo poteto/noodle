@@ -90,7 +90,7 @@ func (d *ProcessDispatcher) Dispatch(ctx context.Context, req DispatchRequest) (
 		return nil, err
 	}
 
-	controller, process, err := d.startSessionProcess(ctx, req, systemPrompt, composedPrompt, sessionID, sessionDir, stderrPath)
+	controller, process, err := d.startSessionProcess(ctx, req, systemPrompt, composedPrompt, sessionID, sessionDir)
 	if err != nil {
 		return nil, err
 	}
@@ -101,6 +101,7 @@ func (d *ProcessDispatcher) Dispatch(ctx context.Context, req DispatchRequest) (
 		eventWriter:   eventWriter,
 		canonicalPath: canonicalPath,
 		stampedPath:   stampedPath,
+		stderrPath:    stderrPath,
 		prompt:        req.Prompt,
 		warnings:      skillBundle.Warnings,
 		controller:    controller,
@@ -160,10 +161,10 @@ func (d *ProcessDispatcher) prepareSessionDir(
 }
 
 // startSessionProcess builds the command, starts the child process, configures
-// the controller for stdin steering, drains stderr, and writes metadata.
+// the controller for stdin steering, and writes metadata.
 func (d *ProcessDispatcher) startSessionProcess(
 	ctx context.Context, req DispatchRequest,
-	systemPrompt, composedPrompt, sessionID, sessionDir, stderrPath string,
+	systemPrompt, composedPrompt, sessionID, sessionDir string,
 ) (*claudeController, *ProcessHandle, error) {
 	cmd, err := d.buildCmd(req, systemPrompt)
 	if err != nil {
@@ -176,21 +177,25 @@ func (d *ProcessDispatcher) startSessionProcess(
 	if err != nil {
 		return nil, nil, fmt.Errorf("start process: %w", err)
 	}
+	// Both readers transfer to the session only after setup succeeds.
+	abort := func() {
+		_ = process.ForceKill()
+		_ = process.Stdout().Close()
+		_ = process.Stderr().Close()
+	}
 
 	controller, err := d.configureStdin(ctx, process, req.Provider, composedPrompt)
 	if err != nil {
-		_ = process.ForceKill()
+		abort()
 		return nil, nil, err
 	}
 
-	go drainToFile(process.Stderr(), stderrPath)
-
 	if err := WriteProcessMetadata(sessionDir, sessionID, process.PID(), nowUTC()); err != nil {
-		_ = process.ForceKill()
+		abort()
 		return nil, nil, fmt.Errorf("write process metadata: %w", err)
 	}
 	if err := writeDispatchMetadata(d.runtimeDir, sessionID, req, nowUTC()); err != nil {
-		_ = process.ForceKill()
+		abort()
 		return nil, nil, fmt.Errorf("write spawn metadata: %w", err)
 	}
 	return controller, process, nil
@@ -290,10 +295,13 @@ func (d *ProcessDispatcher) resolveExtraArgs(provider string) []string {
 
 // drainToFile reads from r and writes to the named file.
 func drainToFile(r io.ReadCloser, path string) {
-	if r == nil || strings.TrimSpace(path) == "" {
+	if r == nil {
 		return
 	}
 	defer r.Close()
+	if strings.TrimSpace(path) == "" {
+		return
+	}
 	f, err := os.Create(path)
 	if err != nil {
 		return

@@ -38,24 +38,41 @@ type processMetadata struct {
 }
 
 // StartProcess spawns a child process with process group isolation and
-// returns a handle for lifecycle management.
+// returns a handle for lifecycle management. The caller owns both output
+// readers and must close them. Drain both concurrently for large outputs.
 func StartProcess(cmd *exec.Cmd) (*ProcessHandle, error) {
 	configureChildProcess(cmd)
 
-	stdin, err := cmd.StdinPipe()
-	if err != nil {
-		return nil, fmt.Errorf("create stdin pipe: %w", err)
+	// Wait closes StdoutPipe and StderrPipe as soon as the child exits.
+	// Give exec only the write ends so a later read can still drain the tail.
+	if cmd.Stdout != nil {
+		return nil, fmt.Errorf("create stdout pipe: exec: Stdout already set")
 	}
-	stdout, err := cmd.StdoutPipe()
+	if cmd.Stderr != nil {
+		return nil, fmt.Errorf("create stderr pipe: exec: Stderr already set")
+	}
+	stdout, outWriter, err := os.Pipe()
 	if err != nil {
 		return nil, fmt.Errorf("create stdout pipe: %w", err)
 	}
-	stderr, err := cmd.StderrPipe()
+	defer outWriter.Close()
+	stderr, errWriter, err := os.Pipe()
 	if err != nil {
+		stdout.Close()
 		return nil, fmt.Errorf("create stderr pipe: %w", err)
 	}
+	defer errWriter.Close()
 
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		stdout.Close()
+		stderr.Close()
+		return nil, fmt.Errorf("create stdin pipe: %w", err)
+	}
+	cmd.Stdout, cmd.Stderr = outWriter, errWriter
 	if err := cmd.Start(); err != nil {
+		stdout.Close()
+		stderr.Close()
 		return nil, ProcessStartError{Cause: err}
 	}
 
